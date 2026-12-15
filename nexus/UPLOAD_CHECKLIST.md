@@ -8,7 +8,7 @@ Package contents (this folder):
 - `screenshots/03-fix-and-order.jpg` — Fix & Order readiness checks + fix plan
 - `screenshots/04-catalog.jpg` — Catalog (1,400+ mods, install dates, tiers)
 - `description.html` — final page copy (paste in HTML mode)
-- The mod file itself: `..\dist\Overload Setup 2.10.1.exe` (122 MB, current build)
+- The mod file itself: `..\dist\Overload Setup 2.11.0.exe` (122 MB, current build)
 
 Current status: mod is LIVE at https://www.nexusmods.com/cyberpunk2077/mods/41400
 (published 15 Dec 2026 as v2.9.4; v2.10.0 uploaded same day). All website/app
@@ -26,7 +26,7 @@ page (see RELEASING.md), then send the updated review email if quarantined.
 
 ## 2. Main file
 
-- Add file → choose `dist\Overload Setup 2.10.1.exe`
+- Add file → choose `dist\Overload Setup 2.11.0.exe`
 - File name: `Overload Setup 2.10.0`
 - Version: `2.10.0`
 - Category: Main Files

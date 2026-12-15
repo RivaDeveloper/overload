@@ -1,7 +1,7 @@
 // Site links/config (edit here).
 window.OVERLOAD_SITE = {
-  downloadUrl: 'https://github.com/RivaDeveloper/overload/releases/download/v2.10.1/Overload.Setup.2.10.1.exe',
-  currentVersion: '2.10.1',
+  downloadUrl: 'https://github.com/RivaDeveloper/overload/releases/download/v2.11.0/Overload.Setup.2.11.0.exe',
+  currentVersion: '2.11.0',
   nexusModsUrl: 'https://www.nexusmods.com/cyberpunk2077/mods/41400',
   buyMeACoffeeUrl: 'https://www.buymeacoffee.com/AZzarashi',
 };
