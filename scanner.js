@@ -1348,7 +1348,11 @@ function scan() {
         continue;
       }
       let m;
-      if ((m = line.match(/^(.+?): Unknown property ([A-Za-z0-9_]+)\./))) {
+      const luaM = (log.source === 'Cyber Engine Tweaks' || log.source === 'CET gamelog') ? line.match(/([A-Za-z0-9_.\-\\/ ]+\.lua):(\d+)/) : null;
+      if (luaM) {
+        const luaPath = luaM[1].replace(/\\/g, '/');
+        addLogGroup(`cet-lua:${luaPath.toLowerCase()}`, { source: log.source, sample: line, kind: 'cet-lua-error', record: luaPath, target: `line ${luaM[2]}` });
+      } else if ((m = line.match(/^(.+?): Unknown property ([A-Za-z0-9_]+)\./))) {
         addLogGroup(`unknown-property:${m[2]}`, { source: log.source, sample: line, kind: 'unknown-property', record: m[1].trim() });
       } else if ((m = line.match(/^(.+?): Cannot clone (?:from )?([A-Za-z0-9_.]+), the record doesn'?t exist/))) {
         addLogGroup('clone-missing-record', { source: log.source, sample: line, kind: 'clone-missing', record: m[1].trim(), target: m[2] });
@@ -1385,6 +1389,7 @@ function scan() {
   if (red4extLog && Array.isArray(red4extLog.tailLines)) {
     let currentFolder = '';
     let lastLoading = null;
+    const loadedPlugins = [];
     for (const line of red4extLog.tailLines) {
       const lm = line.match(/Loading plugin from '[^']*?red4ext[\\/]plugins[\\/]([^\\/']+)[\\/]/);
       if (lm) { currentFolder = lm[1]; lastLoading = { folder: lm[1], line }; continue; }
@@ -1395,16 +1400,56 @@ function scan() {
         g.pluginVersion = im[2];
         g.pluginName = im[1];
         lastLoading = null;
+        currentFolder = '';
         continue;
       }
-      if (/has been loaded/.test(line)) lastLoading = null;
+      if (/has been loaded/.test(line)) {
+        if (currentFolder) loadedPlugins.push(currentFolder);
+        lastLoading = null;
+        currentFolder = '';
+        continue;
+      }
+      // Errors logged while a plugin was loading belong to that plugin.
+      if (currentFolder && ERROR_RE.test(line)) {
+        const g = addLogGroup(`plugin-load-error:${currentFolder.toLowerCase()}`, { source: 'RED4ext', sample: line, kind: 'plugin-load-error' });
+        g.pluginRel = `red4ext/plugins/${currentFolder}`;
+        g.pluginName = currentFolder;
+        g.loadedBefore = loadedPlugins.slice(-3);
+      }
     }
     if (lastLoading) {
       const g = addLogGroup(`plugin-crash:${lastLoading.folder.toLowerCase()}`, { source: 'RED4ext', sample: lastLoading.line, kind: 'plugin-crash' });
       g.pluginRel = `red4ext/plugins/${lastLoading.folder}`;
       g.pluginName = lastLoading.folder;
+      g.loadedBefore = loadedPlugins.slice(-3);
     }
   }
+
+  // Crash artifacts left by the game (dumps/reports) near the newest log.
+  try {
+    const crashFiles = [];
+    for (const dir of [GAME, path.join(GAME, 'bin', 'x64')]) {
+      for (const name of fs.readdirSync(dir)) {
+        if (!/crash|\.dmp$/i.test(name)) continue;
+        try {
+          const full = path.join(dir, name);
+          const st = fs.statSync(full);
+          if (!st.isFile()) continue;
+          crashFiles.push({ rel: path.relative(GAME, full).replace(/\\/g, '/'), mtimeMs: st.mtimeMs, size: st.size });
+        } catch { /* unreadable */ }
+      }
+    }
+    crashFiles.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const recentCrashes = crashFiles.filter((f) => !logSummary.newestLogAt || (Date.now() - f.mtimeMs) <= 45 * 86400000).slice(0, 5);
+    if (recentCrashes.length) {
+      const newest = recentCrashes[0];
+      const g = addLogGroup('crash-artifacts', { source: 'Game files', sample: newest.rel, kind: 'crash-artifact' });
+      g.count = recentCrashes.length;
+      for (const f of recentCrashes) {
+        g.targets.push(`${f.rel} (${new Date(f.mtimeMs).toISOString().slice(0, 10)}, ${(f.size / 1024).toFixed(0)} KB)`);
+      }
+    }
+  } catch { /* game dir unreadable */ }
 
   const logDoctorGroups = [...logGroupsMap.values()].map((g) => {
     let severity = 'unknown';
@@ -1412,14 +1457,17 @@ function scan() {
     let action = 'Check the matched mod on Nexus for a 2.51 update; disable it if the errors persist.';
     let culprit = null;
     let tweakPatch = null;
-    if (g.kind === 'plugin-crash' || g.kind === 'plugin-incompatible') {
+    if (g.kind === 'plugin-crash' || g.kind === 'plugin-incompatible' || g.kind === 'plugin-load-error') {
       severity = 'mod-bug';
       const srcFolder = pluginSourceFolder.get((String(g.pluginRel || '').split('/')[2] || '').toLowerCase()) || '';
       const srcMod = srcFolder ? folderMod(srcFolder) : null;
       culprit = srcMod ? { ...modRef(srcMod), file: g.pluginRel } : null;
       if (g.kind === 'plugin-crash') {
         title = `Plugin crashes the game while loading: ${g.pluginName || g.pluginRel}`;
-        action = `RED4ext was still loading this plugin when the process died (outdated address hash for 2.51). Press Update mod below (downloads latest, installs into staging + game), or disable the plugin (quarantine) until the author updates it. ${culprit ? `Source mod: ${culprit.name}.` : ''}`;
+        action = `RED4ext was still loading this plugin when the process died (outdated address hash for 2.51). Press Update mod below (downloads latest, installs into staging + game), or disable the plugin (quarantine) until the author updates it. ${culprit ? `Source mod: ${culprit.name}.` : ''}${g.loadedBefore && g.loadedBefore.length ? ` Plugins that loaded successfully just before the crash: ${g.loadedBefore.join(', ')}.` : ''}`;
+      } else if (g.kind === 'plugin-load-error') {
+        title = `Errors while RED4ext was loading ${g.pluginName || g.pluginRel}`;
+        action = `These errors were logged while this plugin was loading, so the plugin (or a dependency it pulls in) is the likely source. Press Update mod below for its current-patch build, or disable the plugin (quarantine) and relaunch to confirm. ${culprit ? `Source mod: ${culprit.name}.` : ''}`;
       } else {
         title = `Plugin incompatible with 2.51 (skipped by RED4ext): ${g.pluginName || g.pluginRel}${g.pluginVersion ? ` ${g.pluginVersion}` : ''}`;
         action = `RED4ext skips this plugin on the current patch, so its feature is silently off. Press Update mod below to install its 2.51 build, or disable/uninstall the mod. ${culprit ? `Source mod: ${culprit.name}.` : ''}`;
@@ -1432,6 +1480,27 @@ function scan() {
       action = g.key === 'benign-ng-saves'
         ? 'Harmless: expected when you have no New Game+ save. Nothing to fix.'
         : 'Cosmetic only (a Photo Mode character has no icon). Ignore, or disable the Photo Mode mod if it bothers you.';
+    } else if (g.kind === 'cet-lua-error') {
+      severity = 'mod-bug';
+      const luaPath = (g.records[0] || '').replace(/\\/g, '/');
+      const seg = (luaPath.split('/mods/')[1] || '').split('/')[0];
+      if (seg) {
+        const prefix = `bin/x64/plugins/cyber_engine_tweaks/mods/${seg}`.toLowerCase();
+        for (const relPath of depWin.keys()) {
+          const norm = relPath.replace(/\\/g, '/').toLowerCase();
+          if (norm.startsWith(prefix + '/') || norm === prefix) {
+            g.cetModRel = `bin/x64/plugins/cyber_engine_tweaks/mods/${seg}`;
+            break;
+          }
+        }
+      }
+      culprit = (seg ? matchModForSource(seg) : null) || findCulpritForFile(luaPath.split('/').pop());
+      title = `CET Lua error in ${luaPath.split('/').pop() || luaPath} (${g.count} line${g.count === 1 ? '' : 's'})`;
+      action = `A Cyber Engine Tweaks mod is throwing Lua errors from this file. Update the mod, or disable the CET mod below (quarantine, restorable) and relaunch to confirm. ${culprit ? `Source mod: ${culprit.name}.` : ''}`;
+    } else if (g.kind === 'crash-artifact') {
+      severity = 'unknown';
+      title = `Crash artifact(s) found: ${String(g.sample || '').split('/').pop()} (+${Math.max(g.count - 1, 0)} more)`;
+      action = `The game left crash report/dump file(s) from a recent session. If the game crashed, pair this with the plugin/Lua groups above from the same session to find the culprit, and keep the newest dump if you report the crash to a mod author.`;
     } else if (g.kind === 'unknown-property') {
       severity = 'mod-bug';
       const property = g.key.split(':')[1];
@@ -1487,6 +1556,8 @@ function scan() {
       pluginVersion: g.pluginVersion || '',
       culpritMods,
       tweakPatch,
+      loadedBefore: g.loadedBefore || [],
+      cetModRel: g.cetModRel || '',
       action,
     };
   }).sort((a, b) => b.count - a.count);
@@ -1610,8 +1681,9 @@ function scan() {
       `${m.audit.reason} Disable it in Vortex, play one session to confirm the vanilla feature works, then remove the staging copy.`,
       [m.folder], 'vortex');
   }
+  const logStepRank = (k) => ({ 'plugin-crash': 3, 'plugin-load-error': 2, 'cet-lua-error': 2 }[k] || 0);
   const logStepGroups = logDoctorGroups.filter((x) => x.severity === 'mod-bug')
-    .sort((a, b) => ((b.kind === 'plugin-crash') - (a.kind === 'plugin-crash')) || b.count - a.count)
+    .sort((a, b) => (logStepRank(b.kind) - logStepRank(a.kind)) || b.count - a.count)
     .slice(0, 5);
   for (const g of logStepGroups) {
     const folders = [];

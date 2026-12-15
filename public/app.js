@@ -972,6 +972,7 @@ function renderFixpack() {
             <span class="dim small">${esc(g.source)}</span>
           </div>
           ${g.culpritMods && g.culpritMods.length ? `<div style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap">${g.culpritMods.map((m) => `<span class="pill orange" title="${esc(m.folder)}">${esc(m.name)}</span>`).join('')}</div>` : ''}
+          ${g.loadedBefore && g.loadedBefore.length ? `<div class="mono dim small" style="margin-top:5px">Loaded just before: ${esc(g.loadedBefore.join(' → '))}</div>` : ''}
           <p class="muted small" style="margin-top:7px">${esc(g.action)}</p>
           <details style="margin-top:6px"><summary class="muted small" style="cursor:pointer">Sample line${g.records && g.records.length ? ` · ${fmt(g.records.length)} record(s) shown` : ''}</summary>
             <div class="mono dim small" style="margin-top:6px;overflow-wrap:anywhere">${esc(g.sample)}</div>
@@ -982,6 +983,7 @@ function renderFixpack() {
             ${g.culpritMod ? `<button class="btn ghost small ld-exclude-btn" data-exclude="${esc(g.culpritMod.folder)}" data-modname="${esc(g.culpritMod.name)}">Exclude from deploy kit</button>` : ''}
             ${g.tweakPatch ? `<button class="btn ghost small ld-patch-btn" data-record="${esc(g.tweakPatch.records[0] || '')}" data-property="${esc(g.tweakPatch.property)}">Preview tweak patch</button>` : ''}
             ${g.pluginRel ? `<button class="btn ghost small ld-plugin-disable" data-plugin-rel="${esc(g.pluginRel)}">Disable plugin (quarantine)</button>` : ''}
+            ${g.cetModRel ? `<button class="btn ghost small ld-cet-disable" data-cet-rel="${esc(g.cetModRel)}">Disable CET mod (quarantine)</button>` : ''}
             ${g.culpritMod && g.culpritMod.modId ? `<button class="btn ghost small ld-mod-download" data-mod-id="${esc(g.culpritMod.modId)}" data-mod-name="${esc(g.culpritMod.name)}">Update mod to latest</button>` : ''}
           </div>
         </div>`).join('') || '<div class="card empty">No log issues found.</div>'}
@@ -1532,6 +1534,25 @@ function bindLogDoctor() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `disable failed (${res.status})`);
       toast('Plugin disabled (quarantined). Relaunch the game; restore it from Quarantine history after installing its update.');
+      await loadCatalog();
+      renderFixpack();
+    } catch (err) {
+      toast(String(err.message || err), true);
+      btn.disabled = false;
+    }
+  }));
+
+  $$('.ld-cet-disable').forEach((btn) => btn.addEventListener('click', async () => {
+    if (!window.confirm(`Disable the CET mod at ${btn.dataset.cetRel}?\n\nIts folder moves to the app quarantine (restorable from Quarantine history below). The game must be closed. Relaunch to confirm the Lua errors are gone; restore it after installing an update.`)) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/cet-mods/disable', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rel: btn.dataset.cetRel }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `disable failed (${res.status})`);
+      toast('CET mod disabled (quarantined). Relaunch the game to confirm; restore it from Quarantine history after installing its update.');
       await loadCatalog();
       renderFixpack();
     } catch (err) {

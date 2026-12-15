@@ -2632,6 +2632,18 @@ const server = http.createServer((req, res) => {
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
 
+    if (pathname === '/api/cet-mods/disable' && req.method === 'POST') {
+      return readBodyJson(req).then(async (body) => {
+        if (await isGameRunning()) return sendJson(res, 409, { ok: false, error: 'Cyberpunk 2077 is running. Close the game first.' });
+        const rel = String((body && body.rel) || '').replace(/\\/g, '/');
+        if (!/^bin\/x64\/plugins\/cyber_engine_tweaks\/mods\/[^/]+$/.test(rel)) {
+          return sendJson(res, 400, { ok: false, error: 'rel must be a single CET mod folder like bin/x64/plugins/cyber_engine_tweaks/mods/<name>' });
+        }
+        const result = quarantineGamePaths([{ rel, kind: 'cet-mod', label: rel.split('/').pop() }], 'quar-cetmod-');
+        return sendJson(res, 200, { ok: true, ...result });
+      }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
+    }
+
     if (pathname === '/api/mods/update-job' && req.method === 'GET') {
       return sendJson(res, 200, { ok: true, job: { ...fwJob }, results: fwResults });
     }

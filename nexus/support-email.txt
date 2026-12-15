@@ -1,0 +1,50 @@
+To: support@nexusmods.com
+Subject: File review request — "Overload Setup 2.10.0" quarantined (my mod: [PASTE LIVE MOD URL HERE])
+
+Hello Nexus Mods support team,
+
+My mod file "Overload Setup 2.10.0" (116.4 MB, uploaded 15 Dec 2026 to my mod
+[PASTE LIVE MOD URL HERE]) was quarantined by your automated safety checks.
+I understand this is common for unsigned executables, so I'm writing to
+request a manual review, as suggested in the quarantine notice.
+
+Full source code is public here:
+https://github.com/RivaDeveloper/overload
+
+What the file is:
+Overload is a desktop mod-manager tool for Cyberpunk 2077 (Electron app +
+NSIS installer, built with electron-builder). It audits a mod collection,
+checks Nexus for updates using the user's own API key, and can deploy mods
+to the game folder. It contains no-purpose-built obfuscation; everything is
+plain JavaScript/Python-free Node code in the repository (electron/,
+server.js, scanner.js, public/).
+
+How to build it from source (details in BUILDING.md in the repo):
+1. Install Node.js 18 or newer on Windows.
+2. Clone the repo and run: npm ci
+3. Run: npm run dist
+   This runs electron-builder (--win nsis) and produces
+   "Overload Setup 2.10.0.exe" in dist\, from the exact sources in the repo
+   (the `build` section of package.json lists precisely which files are
+   packaged).
+
+File identification:
+- SHA-256: 6B1760A95E8FEF050A062F1BB6E6C629B125AC9EF2E55B07725687690F1C4240
+- VirusTotal search for this hash:
+  https://www.virustotal.com/gui/search/6B1760A95E8FEF050A062F1BB6E6C629B125AC9EF2E55B07725687690F1C4240
+
+Notes for the reviewer:
+- The installer is unsigned, which triggers SmartScreen; the mod page
+  already tells users to expect that warning.
+- The app runs a local server bound to 127.0.0.1 only. It makes no network
+  calls except to nexusmods.com when the user explicitly triggers an
+  update/download scan with their own API key.
+- User mod files are only modified when the user clicks an explicit
+  update/fix button, and every change is backed up with Undo.
+- Electron-packaged apps are sometimes flagged heuristically; I believe
+  this file is a false positive and the linked source demonstrates that.
+
+Thank you for reviewing. Please let me know if you need anything else
+(build logs, additional hashes, a screen recording of the build).
+
+— AZzarashi

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.10.0 — Smarter Log Doctor
+
+- Errors logged while RED4ext was loading a plugin are now attributed to
+  that plugin (with the plugins that loaded successfully just before it
+  shown for crash context).
+- CET Lua errors are grouped by file and mapped to the CET mod that owns
+  them, with a one-click “Disable CET mod (quarantine)” action.
+- Recent crash artifacts (dumps/reports in the game folder) are surfaced
+  as their own Log Doctor group and cross-referenced with plugin crashes.
+- Fix & Order prioritizes plugin-crash / plugin-load / CET-Lua groups at
+  the top of the fix plan.
+
 ## 2.9.4 — Cleaner window top
 
 - Native File/View/Help menu bar hidden by default (press Alt to show

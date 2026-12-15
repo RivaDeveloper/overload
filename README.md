@@ -389,6 +389,13 @@ positives (e.g. a mod name containing “Missing”) are filtered. If the newest
 logs are stale (>30 days) the UI says so — launch once and Rescan before
 trusting them.
 
+Since 2.10.0, Log Doctor also attributes by *when* things failed: errors
+logged while RED4ext was loading a plugin are grouped under that plugin
+(with the previously loaded plugins listed for crash context), CET Lua
+errors are grouped by the file that threw them and mapped to their CET
+mod, and recent crash dumps/reports in the game folder get their own
+group. Plugin crashes show which plugins loaded successfully just before.
+
 Safe one-click actions (game must be closed; all reversible):
 
 - **Quarantine stale logs** (`POST /api/logs/clear`) — moves newest logs to
@@ -396,6 +403,9 @@ Safe one-click actions (game must be closed; all reversible):
   fresh logs are written on next launch.
 - **Clear redscript/TweakDB caches** (`POST /api/cache/clear`) — quarantines
   `r6/cache/modded/*`; rebuilt automatically on next launch.
+- **Disable CET mod** (`POST /api/cet-mods/disable`) — quarantines a CET
+  mod folder (`bin/x64/plugins/cyber_engine_tweaks/mods/<name>`) blamed
+  for Lua errors, restorable from Quarantine history.
 - **Exclude from deploy kit** (`POST/DELETE /api/deploy/exclude`,
   `GET /api/deploy/excluded`) — removes a culprit mod's files from the
   Vortex-free deploy manifest only (Vortex state untouched).

@@ -8,7 +8,7 @@ Package contents (this folder):
 - `screenshots/03-fix-and-order.jpg` — Fix & Order readiness checks + fix plan
 - `screenshots/04-catalog.jpg` — Catalog (1,400+ mods, install dates, tiers)
 - `description.html` — final page copy (paste in HTML mode)
-- The mod file itself: `..\dist\Overload Setup 2.9.4.exe` (122 MB, current build)
+- The mod file itself: `..\dist\Overload Setup 2.10.0.exe` (122 MB, current build)
 
 Current status: `https://www.nexusmods.com/cyberpunk2077/mods/66307` returns
 "Not found" — confirmed 15 Dec 2026 while logged in as the author, so no
@@ -33,11 +33,11 @@ draft exists at that ID. Create a fresh mod; it gets a new ID.
 
 ## 2. Main file
 
-- Add file → choose `dist\Overload Setup 2.9.4.exe`
-- File name: `Overload Setup 2.9.4`
-- Version: `2.9.4`
+- Add file → choose `dist\Overload Setup 2.10.0.exe`
+- File name: `Overload Setup 2.10.0`
+- Version: `2.10.0`
 - Category: Main Files
-- File description: `Installer for Overload 2.9.4. Run it, and the first-run wizard finds your game and (optional) Vortex staging folder. Unsigned installer — if SmartScreen warns, choose More info → Run anyway.`
+- File description: `Installer for Overload 2.10.0. Run it, and the first-run wizard finds your game and (optional) Vortex staging folder. Unsigned installer — if SmartScreen warns, choose More info → Run anyway.`
 - Let Nexus finish its virus scan before publishing the file.
 - Permissions: own work (no reuse credits needed); endorsements allowed.
   Donation/support link lives in the description (Buy Me a Coffee).
@@ -63,3 +63,16 @@ draft exists at that ID. Create a fresh mod; it gets a new ID.
 4. Send me the live URL (especially if the ID changed) — I'll update the
    website `OVERLOAD_SITE` Nexus link and the in-app self-update link to
    match, then redeploy.
+
+## 5. If the .exe gets quarantined (it did for 2.9.4)
+
+Nexus auto-quarantines unsigned executables. The review path is ready:
+
+- Public source repo: https://github.com/RivaDeveloper/overload
+  (pushed from this folder; rebuild with `npm ci` + `npm run dist`,
+  see BUILDING.md). Push a fresh commit for every future release so the
+  repo always matches the shipped installer — reviewers check version
+  tags/commits against the file hash.
+- Ready-to-send email to support@nexusmods.com: `support-email.txt`
+  (replace the [PASTE LIVE MOD URL HERE] placeholders, send from the
+  account email). Update the SHA-256 + version in it for each new file.

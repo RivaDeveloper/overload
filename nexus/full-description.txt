@@ -8,7 +8,7 @@ Too much chrome, too many mods. If your collection has grown to hundreds or thou
 Requirements for use are minimal: Vortex is optional, a Nexus account is optional, and everything runs locally on your PC.
 
 Installation instructions
-1. Download and run Overload Setup 2.9.4.exe.
+1. Download and run Overload Setup 2.10.0.exe.
 2. Windows SmartScreen may warn because the installer is unsigned. Choose "More info" → "Run anyway".
 3. On first launch, the setup wizard finds your game install automatically (Steam / Epic / GOG / registry). If Vortex is installed, it also finds your Vortex staging folder. You can change both later under Health → Game & Vortex paths.
 4. Click Rescan to audit your collection. No Nexus key is needed for this.
