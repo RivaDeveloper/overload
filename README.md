@@ -409,6 +409,9 @@ Safe one-click actions (game must be closed; all reversible):
 - **Exclude from deploy kit** (`POST/DELETE /api/deploy/exclude`,
   `GET /api/deploy/excluded`) — removes a culprit mod's files from the
   Vortex-free deploy manifest only (Vortex state untouched).
+- **Diagnostics export** (`GET /api/log-doctor/report`) — copyable text
+  report (versions, readiness failures, top Log Doctor issues with
+  culprits) for bug reports.
 - **Patch tweak property** (`POST /api/tweak-patch/preview|apply`) — for
   “Unknown property” errors: previews every staging `r6/tweaks` YAML block
   that sets the property on the offending record, then (on confirm) backs up

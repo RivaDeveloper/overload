@@ -755,6 +755,128 @@ function nexusDownloadPlan(catalog) {
   return { total: items.length + skipped.length, downloadable: items.length, skipped: skipped.length, items, skippedList: skipped };
 }
 
+function buildCollectionManifest(catalog) {
+  const plan = nexusDownloadPlan(catalog);
+  return {
+    format: 'overload-collection',
+    formatVersion: 1,
+    app: 'Overload',
+    appVersion: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    mods: plan.items.map((i) => ({ modId: i.modId, fileId: i.fileId, version: i.version, name: i.name })),
+    skipped: plan.skippedList,
+  };
+}
+
+function validateCollectionManifest(manifest) {
+  if (!manifest || manifest.format !== 'overload-collection' || !Array.isArray(manifest.mods)) {
+    throw new Error('not an Overload collection file (expected format "overload-collection" with a mods list)');
+  }
+  const valid = [];
+  const invalid = [];
+  for (const e of manifest.mods) {
+    const modId = String((e && e.modId) || '').trim();
+    const fileId = String((e && e.fileId) || '').trim();
+    if (/^\d+$/.test(modId) && /^\d+$/.test(fileId)) {
+      valid.push({
+        modId, fileId,
+        version: String(e.version || '1').replace(/\s+/g, ''),
+        name: String(e.name || `Mod ${modId}`),
+        fileName: String(e.fileName || ''),
+        homepage: `https://www.nexusmods.com/cyberpunk2077/mods/${modId}`,
+      });
+    } else {
+      invalid.push({ modId: modId || '?', name: String((e && e.name) || '') });
+    }
+  }
+  return { valid, invalid };
+}
+
+function collectionImportPlan(catalog, manifest) {
+  const { valid, invalid } = validateCollectionManifest(manifest);
+  const installed = new Set((catalog.mods || []).map((m) => String(m.modId || '')));
+  const present = [];
+  const downloadable = [];
+  for (const it of valid) (installed.has(it.modId) ? present : downloadable).push(it);
+  return {
+    total: valid.length + invalid.length,
+    present: present.length,
+    downloadable: downloadable.length,
+    invalid: invalid.length,
+    downloadableList: downloadable.slice(0, 100),
+    presentList: present.slice(0, 20),
+    invalidList: invalid.slice(0, 20),
+  };
+}
+
+function dirUsage(dir) {
+  let bytes = 0;
+  let files = 0;
+  const walk = (d) => {
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const p = path.join(d, e.name);
+      try {
+        if (e.isDirectory()) walk(p);
+        else if (e.isFile()) { bytes += fs.statSync(p).size; files += 1; }
+      } catch { /* ignore */ }
+    }
+  };
+  walk(dir);
+  return { bytes, files };
+}
+
+function diskUsageReport() {
+  const rows = [
+    ['downloads', 'Nexus downloads cache', NEXUS_DOWNLOAD_DIR, true, 'Downloaded mod archives — re-downloaded on demand'],
+    ['framework-updates', 'Framework update downloads', FW_UPDATE_DIR, true, 'Framework installer archives — re-downloaded on demand'],
+    ['collection', 'Downloaded collection extracts', NEXUS_COLLECTION_DIR, false, 'Extracted mods waiting to be staged'],
+    ['framework-backups', 'Framework backups', FW_BACKUP_DIR, false, 'Restore points for framework updates'],
+    ['quarantine', 'Quarantined items', QUARANTINE_DIR, false, 'Restorable from Quarantine history'],
+    ['snapshots', 'Snapshots', SNAPSHOT_DIR, false, 'Restore points'],
+    ['tweak-backups', 'Tweak patch backups', path.join(DATA_DIR, 'tweak-backups'), false, 'Restore points for Log Doctor patches'],
+  ].map(([id, label, dir, cleanable, note]) => ({ id, label, path: dir, cleanable, note, ...dirUsage(dir) }));
+  return { total: rows.reduce((a, r) => a + r.bytes, 0), rows };
+}
+
+function buildDiagnosticsReport(catalog) {
+  const lines = [];
+  const h = catalog.health || {};
+  const f = catalog.fixpack || {};
+  const ld = f.logDoctor || { groups: [], summary: {} };
+  lines.push('Overload diagnostics report');
+  lines.push(`Generated: ${new Date().toISOString()}`);
+  lines.push(`App version: ${APP_VERSION}`);
+  lines.push(`Game: ${(h.game && h.game.path) || GAME_PATH} (v${(h.game && h.game.version) || '?'})`);
+  const mods = catalog.mods || [];
+  lines.push(`Profile: ${catalog.profile || ''} | Active mods: ${mods.filter((m) => m.active).length} / ${mods.length}`);
+  lines.push('');
+  lines.push('== Frameworks ==');
+  for (const fw of (h.frameworks || [])) lines.push(`- ${fw.label}: ${fw.version || '?'} [${fw.status}]`);
+  lines.push('');
+  lines.push('== Launch readiness (failures/warnings) ==');
+  const bad = (f.readiness || []).filter((r) => r.status !== 'pass');
+  if (!bad.length) lines.push('- All readiness checks pass.');
+  for (const r of bad) lines.push(`- [${r.status}] ${r.label}: ${r.detail || ''}`);
+  lines.push('');
+  const sum = ld.summary || {};
+  lines.push(`== Log Doctor (${sum.groups || 0} grouped issues, ${sum.totalErrorLines || 0} error lines; newest log ${sum.newestLogAt || '?'}) ==`);
+  const groups = (ld.groups || []).filter((g) => g.severity !== 'benign').slice(0, 25);
+  if (!groups.length) lines.push('- No mod-bug groups in current logs.');
+  for (const g of groups) {
+    lines.push(`- [${g.severity}] ${g.title} (x${g.count}, ${g.source})`);
+    if (g.culpritMod) lines.push(`  Culprit: ${g.culpritMod.name} (Nexus ${g.culpritMod.modId || '?'})`);
+    if (g.loadedBefore && g.loadedBefore.length) lines.push(`  Loaded before: ${g.loadedBefore.join(', ')}`);
+    if (g.action) lines.push(`  Action: ${g.action}`);
+    if (g.sample) lines.push(`  Sample: ${String(g.sample).slice(0, 220)}`);
+  }
+  lines.push('');
+  lines.push('== Log sources ==');
+  for (const l of (f.logs || [])) lines.push(`- ${l.source}: ${l.errorLines} error lines (newest ${l.modifiedAt})`);
+  return lines.join('\n');
+}
+
 function extractorCandidates() {
   const out = [];
   const add = (c) => { if (c && !out.includes(c)) out.push(c); };
@@ -2444,6 +2566,59 @@ const server = http.createServer((req, res) => {
         collectionDir: NEXUS_COLLECTION_DIR,
         extractor: findExtractor(),
       });
+    }
+
+    if (pathname === '/api/collection/export' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, manifest: buildCollectionManifest(loadCatalog()) });
+    }
+
+    if (pathname === '/api/collection/import-plan' && req.method === 'POST') {
+      return readBodyJson(req).then((body) => {
+        const plan = collectionImportPlan(loadCatalog(), body && body.manifest);
+        return sendJson(res, 200, { ok: true, ...plan, keySet: Boolean(readNexusKey()) });
+      }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
+    }
+
+    if (pathname === '/api/collection/import-download' && req.method === 'POST') {
+      if (nexusJob.running) return sendJson(res, 409, { ok: false, error: 'a download job is already running' });
+      const key = readNexusKey();
+      if (!key) return sendJson(res, 400, { ok: false, error: 'set your Nexus API key first' });
+      return readBodyJson(req).then((body) => {
+        const catalog = loadCatalog();
+        const { valid } = validateCollectionManifest(body && body.manifest);
+        const installed = new Set((catalog.mods || []).map((m) => String(m.modId || '')));
+        const items = valid.filter((it) => !installed.has(it.modId));
+        if (!items.length) return sendJson(res, 200, { ok: true, total: 0 });
+        runNexusJob({ items }, key, true).catch(() => { /* recorded in job state */ });
+        return sendJson(res, 200, { ok: true, total: items.length, extract: true });
+      }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
+    }
+
+    if (pathname === '/api/log-doctor/report' && req.method === 'GET') {
+      const report = buildDiagnosticsReport(loadCatalog());
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="overload-diagnostics.txt"' });
+      return res.end(report);
+    }
+
+    if (pathname === '/api/disk-usage' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, dataDir: DATA_DIR, ...diskUsageReport() });
+    }
+
+    if (pathname === '/api/disk/cleanup' && req.method === 'POST') {
+      return readBodyJson(req).then((body) => {
+        const cat = String((body && body.category) || '');
+        const allow = { downloads: NEXUS_DOWNLOAD_DIR, 'framework-updates': FW_UPDATE_DIR };
+        if (!allow[cat]) return sendJson(res, 400, { ok: false, error: 'category is not cleanable' });
+        if (cat === 'downloads' && nexusJob.running) return sendJson(res, 409, { ok: false, error: 'a download job is running' });
+        if (cat === 'framework-updates' && fwJob.running) return sendJson(res, 409, { ok: false, error: 'a framework download is running' });
+        const dir = allow[cat];
+        const before = dirUsage(dir).bytes;
+        try {
+          for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+        } catch { /* partial cleanup still reported below */ }
+        const freed = Math.max(before - dirUsage(dir).bytes, 0);
+        return sendJson(res, 200, { ok: true, category: cat, freed });
+      }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
 
     if (pathname === '/api/nexus/job' && req.method === 'GET') {

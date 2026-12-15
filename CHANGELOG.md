@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.11.0 — Share collections, diagnostics & disk usage
+
+- Collection sharing: export your active mods as a pinned-version
+  manifest (overload-collection.json); importing it on another PC shows
+  present vs missing and downloads the missing ones with that user's own
+  Nexus key, Vortex-free.
+- Log Doctor diagnostics export: one-click copyable/downloadable report
+  (app/game/framework versions, readiness failures, top log issues with
+  culprits) for bug reports.
+- Health tab disk usage: app-data breakdown (downloads, framework
+  downloads, backups, quarantine, snapshots) with safe cleanup of the
+  re-downloadable caches only — restore points are never auto-deleted.
+
 ## 2.10.1 — Nexus links fixed
 
 - In-app and website Nexus links now point at the live mod page

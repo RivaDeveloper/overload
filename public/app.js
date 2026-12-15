@@ -955,6 +955,8 @@ function renderFixpack() {
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="btn small" id="ld-clear-logs">Quarantine stale logs</button>
         <button class="btn ghost small" id="ld-clear-cache">Clear redscript/TweakDB caches</button>
+        <button class="btn ghost small" id="ld-copy-report">Copy diagnostics report</button>
+        <button class="btn ghost small" id="ld-download-report">Download report (.txt)</button>
         <span class="muted small">${fmt(f.logDoctor.summary.modBugLines)} lines in real mod bugs · ${fmt(f.logDoctor.summary.benignLines)} harmless · ${fmt(f.logDoctor.summary.falsePositives)} false positive(s) filtered</span>
       </div>
       <p class="muted small" style="margin-top:8px">
@@ -1424,6 +1426,60 @@ function bindNexusUi() {
     try { await fetch('/api/nexus/download/cancel', { method: 'POST' }); toast('Cancel requested — the current file will finish, then the job stops.'); }
     catch (err) { toast(String(err.message || err), true); }
   });
+
+  let importedManifest = null;
+  const exportBtn = $('#col-export');
+  if (exportBtn) exportBtn.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/collection/export', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `export failed (${res.status})`);
+      const blob = new Blob([JSON.stringify(data.manifest, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'overload-collection.json'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast(`Exported ${fmt(data.manifest.mods.length)} pinned mods (${fmt((data.manifest.skipped || []).length)} skipped — no pinned file).`);
+    } catch (err) { toast(String(err.message || err), true); }
+  });
+  const importFile = $('#col-import-file');
+  const importResult = $('#col-import-result');
+  const importStart = $('#col-import-start');
+  if (importFile) importFile.addEventListener('change', async () => {
+    const file = importFile.files && importFile.files[0];
+    if (!file) return;
+    try {
+      const manifest = JSON.parse(await file.text());
+      const res = await fetch('/api/collection/import-plan', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manifest }),
+      });
+      const plan = await res.json().catch(() => ({}));
+      if (!res.ok || !plan.ok) throw new Error(plan.error || `import plan failed (${res.status})`);
+      importedManifest = manifest;
+      if (importResult) importResult.innerHTML = `<p class="muted small">Import plan: <strong style="color:var(--text)">${fmt(plan.total)}</strong> mods — ${fmt(plan.present)} already installed, ${fmt(plan.downloadable)} to download${plan.invalid ? `, ${fmt(plan.invalid)} invalid entries` : ''}.${plan.keySet ? '' : ' <span class="pill orange">add your Nexus API key above to download</span>'}</p>` + (plan.downloadableList && plan.downloadableList.length ? `<p class="muted small">First missing: ${plan.downloadableList.slice(0, 12).map((m) => esc(m.name)).join(', ')}${plan.downloadableList.length > 12 ? '…' : ''}</p>` : '');
+      if (importStart) importStart.hidden = !(plan.downloadable > 0);
+    } catch (err) {
+      if (importResult) importResult.innerHTML = `<div class="notice danger">${esc(err.message || err)}</div>`;
+    }
+    importFile.value = '';
+  });
+  if (importStart) importStart.addEventListener('click', async () => {
+    if (!importedManifest) return;
+    if (!window.confirm('Download the missing mods from this manifest with your Nexus API key? Archives go to the downloads folder and extract into the collection folder (same as Download all above).')) return;
+    importStart.disabled = true;
+    try {
+      const res = await fetch('/api/collection/import-download', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manifest: importedManifest }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `start failed (${res.status})`);
+      toast(data.total ? `Download started: ${fmt(data.total)} missing mods. Progress appears above.` : 'Nothing to download — everything is already installed.');
+      pollNexusJobLoop();
+    } catch (err) { toast(String(err.message || err), true); }
+    importStart.disabled = false;
+  });
 }
 
 async function pollNexusJobLoop() {
@@ -1541,6 +1597,35 @@ function bindLogDoctor() {
       btn.disabled = false;
     }
   }));
+
+  const fetchReport = async () => {
+    const res = await fetch('/api/log-doctor/report', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`report failed (${res.status})`);
+    return res.text();
+  };
+  const copyReportBtn = $('#ld-copy-report');
+  if (copyReportBtn) copyReportBtn.addEventListener('click', async () => {
+    try {
+      const text = await fetchReport();
+      try { await navigator.clipboard.writeText(text); }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      }
+      toast('Diagnostics report copied — paste it into a bug report.');
+    } catch (err) { toast(String(err.message || err), true); }
+  });
+  const downloadReportBtn = $('#ld-download-report');
+  if (downloadReportBtn) downloadReportBtn.addEventListener('click', async () => {
+    try {
+      const text = await fetchReport();
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'overload-diagnostics.txt'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (err) { toast(String(err.message || err), true); }
+  });
 
   $$('.ld-cet-disable').forEach((btn) => btn.addEventListener('click', async () => {
     if (!window.confirm(`Disable the CET mod at ${btn.dataset.cetRel}?\n\nIts folder moves to the app quarantine (restorable from Quarantine history below). The game must be closed. Relaunch to confirm the Lua errors are gone; restore it after installing an update.`)) return;
@@ -2247,6 +2332,20 @@ function renderUpdates() {
         <span class="muted small" id="nx-progress"></span>
       </div>
       <div id="nx-result" style="margin-top:10px"></div>
+      <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px">
+        <h3 style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px">Share this collection</h3>
+        <p class="muted small" style="max-width:1000px">
+          Export a manifest of your active mods at their exact pinned Nexus versions, and send it to anyone.
+          They import it here, see what's already installed vs missing, and download the missing ones with
+          <em>their own</em> Nexus key — no Vortex needed on either side.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+          <button class="btn small" id="col-export">Export collection manifest (.json)</button>
+          <label class="btn ghost small" style="cursor:pointer">Import manifest…<input id="col-import-file" type="file" accept=".json,application/json" hidden></label>
+          <button class="btn small" id="col-import-start" hidden>Download missing mods</button>
+        </div>
+        <div id="col-import-result" style="margin-top:10px"></div>
+      </div>
     </div>
 
   `;
@@ -2527,6 +2626,39 @@ function renderWizard() {
 }
 
 
+async function loadDiskUsage() {
+  const el = $('#disk-usage-card');
+  if (!el) return;
+  const fmtMB = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
+  try {
+    const res = await fetch('/api/disk-usage', { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || `disk usage failed (${res.status})`);
+    el.innerHTML = `
+      <p class="muted small">App data total (listed categories): <strong style="color:var(--text)">${fmtMB(data.total)}</strong> · <span class="mono">${esc(data.dataDir || '')}</span></p>
+      <div class="table-wrap" style="margin-top:10px"><table>
+        <thead><tr><th>Category</th><th>Space</th><th>Files</th><th>Note</th><th></th></tr></thead>
+        <tbody>
+          ${data.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong><div class="dim small mono">${esc(r.path)}</div></td><td class="mono">${fmtMB(r.bytes)}</td><td>${fmt(r.files)}</td><td class="muted small">${esc(r.note)}</td><td>${r.cleanable && r.bytes > 0 ? `<button class="btn ghost small disk-clean" data-cat="${esc(r.id)}" data-label="${esc(r.label)}">Clean cache</button>` : (r.cleanable ? '<span class="dim small">empty</span>' : '<span class="dim small">keep (restore point)</span>')}</td></tr>`).join('')}
+        </tbody>
+      </table></div>
+      <p class="muted small" style="margin-top:8px">Cleanup only clears re-downloadable caches (Nexus download archives and framework update downloads). Backups, quarantine and snapshots are restore points and are never auto-deleted.</p>`;
+    $$('#disk-usage-card .disk-clean').forEach((btn) => btn.addEventListener('click', async () => {
+      if (!window.confirm(`Clear the ${btn.dataset.label} cache? The files are re-downloaded on demand; nothing else is touched.`)) return;
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/disk/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: btn.dataset.cat }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || `cleanup failed (${r.status})`);
+        toast(`Freed ${fmtMB(d.freed || 0)}.`);
+        await loadDiskUsage();
+      } catch (err) { toast(String(err.message || err), true); btn.disabled = false; }
+    }));
+  } catch (err) {
+    el.innerHTML = `<div class="notice danger">${esc(err.message || err)}</div>`;
+  }
+}
+
 function renderHealth() {
   const c = state.catalog;
   const h = c.health;
@@ -2642,8 +2774,12 @@ function renderHealth() {
     </div>
     ${h.notInBackup.length > 40 ? `<p class="muted small" style="margin-top:8px">Showing first 40 of ${fmt(h.notInBackup.length)}.</p>` : ''}
     </details>
+
+    <div class="section-head"><h2>Disk usage (app data)</h2><div class="hint">backups &amp; quarantine are restore points — never auto-deleted</div></div>
+    <div class="card" id="disk-usage-card"><p class="muted small">Loading disk usage…</p></div>
   `;
   bindSetupCard('hs');
+  loadDiskUsage();
   $$('[data-fw-detail]').forEach((btn) => btn.addEventListener('click', () => {
     const row = document.getElementById(btn.dataset.fwDetail);
     if (row) row.hidden = !row.hidden;
