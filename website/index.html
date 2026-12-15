@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overload — Cyberpunk 2077 Mod Manager</title>
+  <meta name="description" content="Overload audits, updates, orders, fixes, deploys and launches your whole Cyberpunk 2077 mod collection — with or without Vortex.">
+  <meta property="og:title" content="Overload — Cyberpunk 2077 Mod Manager">
+  <meta property="og:description" content="Too much chrome at once? Overload manages your collection: update scanning, load-order editing, log doctoring, Vortex-free deployment and one-click launch.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/logo/banner-1584x396.png">
+  <link rel="icon" type="image/png" href="assets/logo/icon-128.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <header class="site-head">
+    <a class="head-brand" href="#top">
+      <img src="assets/logo/icon-128.png" alt="Overload logo" width="40" height="40">
+      <span>OVERLOAD</span>
+    </a>
+    <nav class="head-nav">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener" class="head-bmc">&#9749; Buy me a coffee</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <p class="hero-path">C:\NIGHTCITY\OVERLOAD\MOD_MANAGER.EXE</p>
+      <img class="hero-logo" src="assets/logo/logo-horizontal.png" alt="Overload — Cyberpunk 2077 Mod Manager">
+      <p class="hero-tag">Too much chrome at once goes cyberpsycho. Overload manages the overload: audit, update, order, fix, deploy and launch your <strong>entire Cyberpunk 2077 collection</strong> — with or without Vortex.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" data-nexus-link href="#download">&#8595; Download on Nexus</a>
+        <a class="btn btn-ghost" href="#features">See what it does</a>
+        <a class="btn btn-bmc" href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener">&#9749; Buy me a coffee</a>
+      </div>
+      <p class="hero-note">Free &middot; Windows 10/11 &middot; Vortex optional &middot; Nexus account optional (only for online features)</p>
+      <img class="hero-shot" src="assets/shots/overview.jpg" alt="Overload overview dashboard showing collection stats">
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features" class="section">
+      <div class="section-head"><span class="sec-bar"></span><h2>Everything your collection needs</h2></div>
+      <p class="section-sub">One app replaces the Vortex tabs you actually live in — plus the fixes Vortex doesn’t do.</p>
+      <div class="feat-grid">
+        <article class="feat">
+          <div class="feat-ico">&#9670;</div>
+          <h3>Obsolete-mod audit</h3>
+          <p>Every mod checked against what CDPR added in-game (2.0–2.5+), classified obsolete / review / keep / framework — so you only remove what the game itself replaced.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-ico">&#8593;</div>
+          <h3>Update scanner &amp; installer</h3>
+          <p>Scan every active mod against Nexus, then one-click <em>Update</em>: download, replace in staging, deploy to game — with live progress, verification, and optional deletion of the old version.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-ico">&#9874;</div>
+          <h3>Log Doctor</h3>
+          <p>Groups hundreds of raw log error lines into a handful of real issues with culprit mods named — crash-on-load plugins, patch-incompatible natives, broken tweaks — plus safe one-click fixes.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-ico">&#8645;</div>
+          <h3>Load order editor</h3>
+          <p>Drag-and-drop REDmod ordering saved straight into the game file, plus a global priority editor for all mods that the deploy kit actually uses.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-ico">&#9888;</div>
+          <h3>Conflicts, in plain English</h3>
+          <p>Live file collisions first (“in your game now: …”), installer metadata and disabled-mod clashes hidden until you ask for them.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-ico">&#9654;</div>
+          <h3>Vortex-free deploy &amp; launch</h3>
+          <p>Export a one-command installer that recreates your exact deployment on any PC, then launch the game from the app — no Vortex required ever again.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section id="how" class="section">
+      <div class="section-head"><span class="sec-bar"></span><h2>Three ways to install your collection</h2></div>
+      <div class="how-grid">
+        <article class="how-card">
+          <div class="how-step">A</div>
+          <h3>Files already on this PC</h3>
+          <p>Your mods already live in Vortex’s staging folder. Export the deploy kit and run one command — the exact same files land in the game. Nothing to download.</p>
+        </article>
+        <article class="how-card">
+          <div class="how-step">B</div>
+          <h3>Fresh PC, same files</h3>
+          <p>Copy the staging folder (≈50&nbsp;GB for big collections) and the kit to the new machine, install the game, run the installer. Still zero downloads.</p>
+        </article>
+        <article class="how-card">
+          <div class="how-step">C</div>
+          <h3>Fresh PC, no files</h3>
+          <p>Like a Vortex Collection: Overload re-downloads every active mod at its exact pinned version from Nexus using your API key, extracts them, and reports failures with links.</p>
+        </article>
+      </div>
+      <div class="how-note">
+        <strong>New here?</strong> Install the app, let the first-run wizard auto-detect your game and Vortex folders, hit <em>Rescan</em> — then work the Fix &amp; Order plan top to bottom.
+      </div>
+    </section>
+
+    <!-- SCREENSHOTS -->
+    <section id="screenshots" class="section">
+      <div class="section-head"><span class="sec-bar"></span><h2>Screenshots</h2></div>
+      <div class="shot-grid">
+        <figure>
+          <img src="assets/shots/overview.jpg" alt="Overload overview dashboard" loading="lazy">
+          <figcaption>Overview — collection health at a glance, with the next actions that matter.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/shots/updates.jpg" alt="Framework updater showing a 2.51-broken CET" loading="lazy">
+          <figcaption>Framework Updater — catches patch-breakage (like CET on 2.51) straight from your logs.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/shots/fixpack.jpg" alt="Fix and Order page with launch readiness checks and the ordered fix plan" loading="lazy">
+          <figcaption>Fix &amp; Order — readiness checks and a prioritized fix plan, top to bottom.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/shots/catalog.jpg" alt="Catalog with install dates, versions and audit tiers" loading="lazy">
+          <figcaption>Catalog — 1,400+ mods with versions, install dates and audit tiers. Click any mod for details and pictures.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section id="download" class="section download">
+      <div class="section-head"><span class="sec-bar"></span><h2>Get Overload</h2></div>
+      <div class="dl-card">
+        <img src="assets/logo/icon-256.png" alt="Overload emblem" width="96" height="96">
+        <div>
+          <h3>Free on Nexus Mods</h3>
+          <p>Windows installer (per-user, no admin rights). Unsigned — SmartScreen may warn on first run; choose <em>More info → Run anyway</em>. Vortex is optional; a Nexus account is only needed for online features.</p>
+        </div>
+        <a class="btn btn-primary" data-nexus-link href="#download">&#8595; Download on Nexus</a>
+      </div>
+      <div class="dl-card support-card">
+        <img src="assets/logo/bmc-button.png" alt="Buy me a coffee" height="44">
+        <div>
+          <h3>Support development</h3>
+          <p>Overload is free and built by one person in their spare time. If it saved your collection — or your weekend — a coffee keeps the patch-day fixes coming.</p>
+        </div>
+        <a class="btn btn-bmc" href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener">&#9749; buymeacoffee.com/AZzarashi</a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="section-head"><span class="sec-bar"></span><h2>FAQ</h2></div>
+      <div class="faq-list">
+        <details>
+          <summary>Do I still need Vortex?</summary>
+          <p>No. Overload reads an existing Vortex staging folder if you have one, but it can also download a collection from Nexus and deploy it itself. Vortex’s database is never modified either way.</p>
+        </details>
+        <details>
+          <summary>Will updating mods break my game?</summary>
+          <p>Every staging replacement and game deploy is backed up first, with one-click Undo in the Health tab — unless you tick “Delete old version after update”, in which case the old version is gone on purpose (re-downloadable from Nexus).</p>
+        </details>
+        <details>
+          <summary>What does it do when a game patch breaks everything?</summary>
+          <p>Log Doctor spots the failure signatures in your RED4ext/CET logs (e.g. “Detour error code: 6”, “Only 2.50 is supported”), the Framework Updater fetches the new builds, and readiness checks tell you exactly what’s still stale.</p>
+        </details>
+        <details>
+          <summary>Is my Nexus API key safe?</summary>
+          <p>It never leaves your PC except to talk to Nexus when you trigger a scan/download. In the desktop app it’s stored encrypted with Windows DPAPI. No telemetry, no accounts in the app.</p>
+        </details>
+        <details>
+          <summary>Is this affiliated with CD PROJEKT RED or Nexus Mods?</summary>
+          <p>No. Overload is a free fan-made tool, not affiliated with or endorsed by CD PROJEKT RED or Nexus Mods.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <img src="assets/logo/logo-horizontal.png" alt="Overload" class="foot-logo">
+    <p>Overload — Cyberpunk 2077 Mod Manager &middot; Fan-made tool, not affiliated with CD PROJEKT RED or Nexus Mods.</p>
+    <p class="foot-links">
+      <a data-nexus-link href="#download">Download</a> &middot;
+      <a href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener">Buy Me a Coffee</a> &middot;
+      <a href="#top">Back to top</a>
+    </p>
+    <p class="foot-small">&copy; <span id="year"></span> Overload contributors &middot; MIT licensed app &middot; Mods themselves belong to their authors — download them from Nexus.</p>
+  </footer>
+
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

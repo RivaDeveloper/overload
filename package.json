@@ -1,0 +1,70 @@
+{
+  "name": "overload",
+  "version": "2.9.4",
+  "private": true,
+  "description": "Overload — build, audit, update, order, fix, deploy and launch your Cyberpunk 2077 mod collection. No Vortex required.",
+  "author": "Night City Mod Audit",
+  "main": "electron/main.js",
+  "productName": "Overload",
+  "scripts": {
+    "start": "electron .",
+    "serve": "node server.js",
+    "scan": "node scanner.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.nightcity.modaudit",
+    "productName": "Overload",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "server.js",
+      "scanner.js",
+      "public/**/*",
+      "deploykit/**/*",
+      "data/nexus-meta.json",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Overload Setup ${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Overload",
+      "uninstallDisplayName": "Overload",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

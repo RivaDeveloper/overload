@@ -1,0 +1,54 @@
+<!--
+  OVERLOAD — Nexus description. Paste into the Nexus editor in HTML mode.
+  Replace each [IMAGE n] marker: upload the matching file from nexus/screenshots/
+  via the editor's image insert, in order, then delete the marker text.
+  IMAGE 1 = 01-overview.jpg | IMAGE 2 = 02-updates.jpg | IMAGE 3 = 03-fix-and-order.jpg | IMAGE 4 = 04-catalog.jpg
+-->
+<h1>OVERLOAD — Cyberpunk 2077 Mod Manager</h1>
+<p><strong>Build, audit, update, order, fix, deploy and launch your entire Cyberpunk 2077 mod collection — with or without Vortex.</strong></p>
+<p>Too much chrome, too many mods. Overload keeps a big collection healthy: it audits every mod against what CDPR changed in-game up to 2.51, scans Nexus for updates, fixes broken frameworks and load order, and gets your game launching again.</p>
+
+<!-- [IMAGE 1] Overview dashboard -->
+
+<h2>What it does</h2>
+<ul>
+<li><strong>Collection audit</strong> — every mod checked against the features CDPR added in updates 2.0 / 2.2 / 2.3 / 2.5 / 2.51, classified obsolete / review / keep / framework, with plain-language next steps.</li>
+<li><strong>Update scanner</strong> — compares every active mod (deduped by Nexus ID) with the latest file on Nexus. One click updates: download, replace the mod in your staging folder, deploy to the game, back up the old version. Optional “delete old version after update” so stale copies don't pile up.</li>
+<li><strong>Framework updater</strong> — detects game-patch breakage from your logs (e.g. RED4ext errors after 2.51) and updates CET / RED4ext / ArchiveXL / TweakXL / Codeware / redscript to versions that match your game patch, with backup and undo.</li>
+<li><strong>Log Doctor</strong> — turns walls of raw log errors into a short list of real issues with the culprit mod named: crash-on-load plugins, patch-incompatible plugins, ArchiveXL mismatches, broken tweaks (with a safe auto-patch), stale logs and caches.</li>
+<li><strong>Fix &amp; Order</strong> — launch-readiness checks first, then a prioritized fix plan for your collection.</li>
+<li><strong>Load order</strong> — drag-and-drop REDmod editor saved straight into the game file, plus a global priority editor for all mods.</li>
+<li><strong>Conflicts</strong> — direct file collisions with the current load-order winners, in plain language.</li>
+<li><strong>Vortex-free deploy kit</strong> — export a manifest and a one-command installer that recreates your exact deployment on any PC. No Vortex required to maintain or launch the collection.</li>
+<li><strong>Collection downloader</strong> — re-download your whole collection from Nexus with your own API key, pinned to the exact versions you use.</li>
+<li><strong>Launcher</strong> — launch and stop the game from the app (direct exe or Steam), with pre-launch warnings when something would crash.</li>
+</ul>
+
+<!-- [IMAGE 2] Updates scan and install -->
+
+<!-- [IMAGE 3] Fix & Order readiness + fix plan -->
+
+<!-- [IMAGE 4] Catalog: 1,400+ mods with versions, install dates and audit tiers -->
+
+<h2>Requirements</h2>
+<ul>
+<li>Windows 10/11. Cyberpunk 2077 itself is only required to launch the game.</li>
+<li>Vortex is <strong>optional</strong> — if present, its staging folder is detected automatically. Otherwise point Overload at any staging/collection folder, or let it download and deploy the collection itself.</li>
+<li>A Nexus Mods account + free API key is optional — only needed for update scans, downloads and mod pictures.</li>
+</ul>
+
+<h2>Install</h2>
+<p>Run the setup executable. On first launch, the setup wizard auto-detects your game install (Steam/Epic/GOG/registry) and Vortex staging folder — or set them manually under Health → Game &amp; Vortex paths. The installer is unsigned, so Windows SmartScreen may warn: choose <em>More info → Run anyway</em>. Updates install over the top; your settings, scans and backups are kept.</p>
+
+<h2>Privacy &amp; safety</h2>
+<p>Everything runs locally. No telemetry, no ads, no account required. Your Nexus API key never leaves your PC except to talk to Nexus when you trigger a download, and in the desktop app it is stored encrypted with your Windows account. The audit is read-only; anything that changes files is an explicit button, with backups and Undo.</p>
+
+<h2>FAQ</h2>
+<p><strong>Do I still need Vortex?</strong><br>No. With a Vortex collection it reads your staging and deployment. Without one it can download your collection from Nexus and deploy it itself.<br/>
+<strong>Will it break my mods?</strong><br>Updates replace the staging folder contents in place and deploy to the game with full backups and Undo, unless you tick “delete old version after update”.<br/>
+<strong>Which game versions are supported?</strong><br>The framework updater knows which framework builds you need per game patch (tested through 2.51).<br/>
+<strong>Is this affiliated with CD PROJEKT RED or Nexus Mods?</strong><br>No. Fan-made tool, not affiliated with or endorsed by CDPR or Nexus Mods.</p>
+
+<h2>Website &amp; support</h2>
+<p>Project website: <a href="https://overload-a0f51.web.app">overload-a0f51.web.app</a><br/>
+Free forever. If Overload saved your collection, a coffee keeps updates coming: <a href="https://www.buymeacoffee.com/AZzarashi">buymeacoffee.com/AZzarashi</a></p>

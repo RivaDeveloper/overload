@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.firebase/
+*.log
+
+# User-generated app data (regenerated per machine; never committed)
+data/catalog.json
+data/settings.json
+data/update-cache.json
+data/nexus-meta-user.json
+data/priority-order.json
+data/redmod-order.json
+data/downloads/
+data/collection/
+data/framework-updates/
+data/framework-backups/
+data/quarantine/
+data/snapshots/
+data/tweak-backups/
+.env

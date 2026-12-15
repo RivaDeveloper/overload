@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Overload</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" type="image/png" href="/logo-icon.png">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="brand-mark"><img src="/logo-icon.png" alt="Overload logo"></div>
+        <div class="side-brand-text">
+          <h1>Overload</h1>
+          <p class="subtitle">Cyberpunk 2077 <span id="game-version">2.51</span> &middot; <span id="app-version"></span></p>
+        </div>
+      </div>
+
+      <nav class="tabs side-nav" role="tablist" aria-label="Sections">
+        <button class="tab is-active" data-tab="overview" role="tab"><span class="tab-ico">&#9638;</span><span class="tab-label">Overview</span></button>
+        <button class="tab" data-tab="updates" role="tab"><span class="tab-ico">&#8593;</span><span class="tab-label">Updates</span></button>
+        <button class="tab" data-tab="fixpack" role="tab"><span class="tab-ico">&#9874;</span><span class="tab-label">Fix &amp; Order</span></button>
+        <button class="tab" data-tab="catalog" role="tab"><span class="tab-ico">&#9776;</span><span class="tab-label">Catalog</span></button>
+        <button class="tab" data-tab="loadorder" role="tab"><span class="tab-ico">&#8645;</span><span class="tab-label">Load Order</span></button>
+        <button class="tab" data-tab="conflicts" role="tab"><span class="tab-ico">&#9888;</span><span class="tab-label">Conflicts</span></button>
+        <button class="tab" data-tab="audit" role="tab"><span class="tab-ico">&#9670;</span><span class="tab-label">Audit</span></button>
+        <button class="tab" data-tab="health" role="tab"><span class="tab-ico">&#10003;</span><span class="tab-label">Health</span></button>
+      </nav>
+
+      <div class="side-footer">
+        <div class="side-game">
+          <div class="meta-line" id="game-status"><span class="dot"></span>game: checking&hellip;</div>
+          <button class="btn launch-btn" id="launch-game" title="Start Cyberpunk 2077 directly (no Vortex, no Steam)"><span class="tab-ico">&#9654;</span> <span class="tab-label">Launch game</span></button>
+          <div class="side-game-row">
+            <button class="btn ghost small" id="launch-steam" title="Launch through Steam">Steam</button>
+            <button class="btn ghost small danger" id="stop-game" hidden>Stop game</button>
+          </div>
+        </div>
+        <a class="btn bmc-btn side-bmc" href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener" title="Support Overload development">&#9749; <span class="tab-label">Buy me a coffee</span></a>
+        <div class="side-meta">
+          <div id="generated-at">loading&hellip;</div>
+          <div id="profile-line">profile &mdash;</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="page-head">
+          <div id="page-title" class="page-title">Overview</div>
+          <div class="page-sub">Cyberpunk 2077 mod collection manager</div>
+        </div>
+        <div class="topbar-actions">
+          <a class="btn ghost" href="/api/export/audit.md" download>Export audit</a>
+          <button class="btn" id="rescan">Rescan</button>
+        </div>
+      </header>
+
+  <main>
+    <section id="tab-overview" class="panel is-active" role="tabpanel"></section>
+    <section id="tab-updates" class="panel" role="tabpanel"></section>
+    <section id="tab-audit" class="panel" role="tabpanel"></section>
+    <section id="tab-catalog" class="panel" role="tabpanel"></section>
+    <section id="tab-loadorder" class="panel" role="tabpanel"></section>
+    <section id="tab-conflicts" class="panel" role="tabpanel"></section>
+    <section id="tab-fixpack" class="panel" role="tabpanel"></section>
+    <section id="tab-health" class="panel" role="tabpanel"></section>
+  </main>
+
+    </div>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
