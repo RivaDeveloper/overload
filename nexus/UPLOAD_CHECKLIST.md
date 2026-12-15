@@ -8,19 +8,12 @@ Package contents (this folder):
 - `screenshots/03-fix-and-order.jpg` — Fix & Order readiness checks + fix plan
 - `screenshots/04-catalog.jpg` — Catalog (1,400+ mods, install dates, tiers)
 - `description.html` — final page copy (paste in HTML mode)
-- The mod file itself: `..\dist\Overload Setup 2.10.0.exe` (122 MB, current build)
+- The mod file itself: `..\dist\Overload Setup 2.10.1.exe` (122 MB, current build)
 
-Current status: `https://www.nexusmods.com/cyberpunk2077/mods/66307` returns
-"Not found" — confirmed 15 Dec 2026 while logged in as the author, so no
-draft exists at that ID. Create a fresh mod; it gets a new ID.
-
-## 0. Create the mod
-
-1. Click **Upload** (top-right of any Nexus page) → **Upload a mod**,
-   game **Cyberpunk 2077**.
-2. Nexus assigns a new mod ID and opens the editor. **Copy the new ID/URL
-   and send it to me** — the website and in-app "View on Nexus" links still
-   point at the dead 66307 and need updating to the real one.
+Current status: mod is LIVE at https://www.nexusmods.com/cyberpunk2077/mods/41400
+(published 15 Dec 2026 as v2.9.4; v2.10.0 uploaded same day). All website/app
+links point at 41400. New versions: use Files → Add file on the existing mod
+page (see RELEASING.md), then send the updated review email if quarantined.
 
 ## 1. Mod page fields
 
@@ -33,7 +26,7 @@ draft exists at that ID. Create a fresh mod; it gets a new ID.
 
 ## 2. Main file
 
-- Add file → choose `dist\Overload Setup 2.10.0.exe`
+- Add file → choose `dist\Overload Setup 2.10.1.exe`
 - File name: `Overload Setup 2.10.0`
 - Version: `2.10.0`
 - Category: Main Files

@@ -1,9 +1,9 @@
 To: support@nexusmods.com
-Subject: File review request — "Overload Setup 2.10.0" quarantined (my mod: [PASTE LIVE MOD URL HERE])
+Subject: File review request — "Overload Setup 2.10.1" quarantined (my mod: [PASTE LIVE MOD URL HERE])
 
 Hello Nexus Mods support team,
 
-My mod file "Overload Setup 2.10.0" (116.4 MB, uploaded 15 Dec 2026 to my mod
+My mod file "Overload Setup 2.10.1" (116.4 MB, uploaded 15 Dec 2026 to my mod
 [PASTE LIVE MOD URL HERE]) was quarantined by your automated safety checks.
 I understand this is common for unsigned executables, so I'm writing to
 request a manual review, as suggested in the quarantine notice.
@@ -24,14 +24,14 @@ How to build it from source (details in BUILDING.md in the repo):
 2. Clone the repo and run: npm ci
 3. Run: npm run dist
    This runs electron-builder (--win nsis) and produces
-   "Overload Setup 2.10.0.exe" in dist\, from the exact sources in the repo
+   "Overload Setup 2.10.1.exe" in dist\, from the exact sources in the repo
    (the `build` section of package.json lists precisely which files are
    packaged).
 
 File identification:
-- SHA-256: 6B1760A95E8FEF050A062F1BB6E6C629B125AC9EF2E55B07725687690F1C4240
+- SHA-256: E8B5C1024668CDA16596421D9DBA1170A7FE559DB9D9C98FF472A9848AF0CF35
 - VirusTotal search for this hash:
-  https://www.virustotal.com/gui/search/6B1760A95E8FEF050A062F1BB6E6C629B125AC9EF2E55B07725687690F1C4240
+  https://www.virustotal.com/gui/search/E8B5C1024668CDA16596421D9DBA1170A7FE559DB9D9C98FF472A9848AF0CF35
 
 Notes for the reviewer:
 - The installer is unsigned, which triggers SmartScreen; the mod page

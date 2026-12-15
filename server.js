@@ -2416,7 +2416,7 @@ const server = http.createServer((req, res) => {
 
     if (pathname === '/api/app-update-check' && req.method === 'GET') {
       const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
-      const appModId = String(process.env.OVERLOAD_NEXUS_MOD_ID || settings.appModId || '66307').trim();
+      const appModId = String(process.env.OVERLOAD_NEXUS_MOD_ID || settings.appModId || '41400').trim();
       if (!/^\d+$/.test(appModId)) {
         return sendJson(res, 200, { ok: true, configured: false });
       }

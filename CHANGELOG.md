@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.1 — Nexus links fixed
+
+- In-app and website Nexus links now point at the live mod page
+  (nexusmods.com/cyberpunk2077/mods/41400); the app update check uses
+  the same ID. No functional changes since 2.10.0.
+
 ## 2.10.0 — Smarter Log Doctor
 
 - Errors logged while RED4ext was loading a plugin are now attributed to
