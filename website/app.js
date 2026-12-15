@@ -10,6 +10,11 @@
   document.querySelectorAll('[data-nexus-link]').forEach((a) => {
     a.setAttribute('href', nexusUrl);
   });
+  if (SITE.downloadUrl) {
+    document.querySelectorAll('[data-download-link]').forEach((a) => {
+      a.setAttribute('href', SITE.downloadUrl);
+    });
+  }
   if (SITE.buyMeACoffeeUrl) {
     document.querySelectorAll('a[href*="buymeacoffee.com"]').forEach((a) => {
       a.setAttribute('href', SITE.buyMeACoffeeUrl);
@@ -44,7 +49,7 @@
       const app = initializeApp(cfg);
       const analytics = getAnalytics(app);
       logEvent(analytics, 'page_view');
-      document.querySelectorAll('[data-nexus-link]').forEach((a) => {
+      document.querySelectorAll('[data-nexus-link], [data-download-link]').forEach((a) => {
         a.addEventListener('click', () => logEvent(analytics, 'download_click'));
       });
       document.querySelectorAll('a[href*="buymeacoffee.com"]').forEach((a) => {
