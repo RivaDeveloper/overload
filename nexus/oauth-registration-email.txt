@@ -1,56 +1,31 @@
 To: support@nexusmods.com
-Subject: Re: Overload — API key removal + OAuth 2.0 client registration request
-       (Cyberpunk 2077 mod 41400, Overload Setup 2.12.0)
+Subject: Re: Overload — API keys removed, OAuth 2.0 client registration request
+       (Cyberpunk 2077 mod 41400)
 
 Hello Oliver,
 
-Thank you for the review and for pointing me to the API Acceptable Use
-Policy. I have updated Overload to remove personal API keys completely and
-moved it to OAuth 2.0 Authorization Code + PKCE, the same approach as
-Vortex.
+Thanks for the review. I've updated Overload (2.12.0, live on the mod page)
+to remove personal API keys completely and use OAuth 2.0 Authorization Code
++ PKCE (public client, no client secret) in the system browser — same as
+Vortex. The API-key UI/endpoint is gone and old saved keys are deleted on
+startup. Tokens stay on the user's PC (DPAPI-encrypted) and are revoked on
+sign-out. API calls send Bearer + Application-Name/Version headers.
 
-What changed in Overload 2.12.0 (built and published today):
-- Nexus sign-in is now "Sign in with Nexus" in the Updates tab: it opens
-  the system browser to https://users.nexusmods.com/oauth/authorize with
-  response_type=code, the loopback redirect below, scope
-  "openid profile email", S256 PKCE (public client — no client secret).
-- Shared code: https://github.com/RivaDeveloper/overload (MIT), release
-  v2.12.0. API calls send Authorization: Bearer <access token>,
-  Application-Name: Overload, Application-Version: 2.12.0, matching the
-  Vortex headers. Tokens are verified against Nexus JWKS, refreshed via
-  grant_type=refresh_token, and revoked via /oauth/revoke on sign-out.
-- The API-key input UI and /api/nexus/key endpoint are removed (410 Gone);
-  any previously stored personal API key is stripped from settings on
-  startup. No personal API keys are requested, stored or used.
-- Update installer: dist\Overload Setup 2.12.0.exe
-  SHA-256: D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064
-
-OAuth application registration details (per the registration process):
+Registration details:
 - Application Name: Overload
 - Short description: Desktop mod manager for Cyberpunk 2077 that audits,
   updates, orders, fixes, deploys and launches a mod collection.
-- Logo (suitable for a dark background): attached
-  (also at https://github.com/RivaDeveloper/overload/blob/main/assets/logo/brain4-emblem-transparent.png)
-- Source code link: https://github.com/RivaDeveloper/overload
-- Website: https://overload-a0f51.web.app  (clean domain
-  https://overload.tessarok.uk in progress)
-- Callback URI: http://127.0.0.1:41400/oauth/callback (loopback, port
-  41400, path /oauth/callback)
-- Scopes requested: openid profile email
-- Public client (no client secret); authorization code + PKCE (S256)
+- Logo (suitable for dark background): attached
+- Source: https://github.com/RivaDeveloper/overload (MIT)
+- Callback URI: http://127.0.0.1:41400/oauth/callback
+- Scopes: openid profile email
+- Public client; authorization code + PKCE (S256)
 
-The current 2.12.0 build has a temporary client ID and will return
-invalid_client until the registered ID is issued. Once you send the Client
-ID I will embed it, rebuild and publish the next point release right away
-so the live app and the file I upload to the mod page are fully compliant.
+2.12.0 uses a temporary client ID and will return invalid_client until the
+registered ID is issued. Please send the Client ID and I'll embed it,
+rebuild and publish the next point release immediately. Also, if possible,
+please continue the manual review of the 2.12.0 installer
+(SHA-256: D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064).
 
-Could you please:
-1. Register the OAuth client above and send me the Client ID?
-2. Continue the manual review of the attached 2.12.0 installer (the
-   quarantine from the earlier 2.11.0 upload was for a build that still
-   used personal keys; 2.12.0 removes them)?
-
-I'm happy to provide anything else you need.
-
-— AZzarashi
-https://www.nexusmods.com/cyberpunk2077/mods/41400
+Thanks,
+AZzarashi
