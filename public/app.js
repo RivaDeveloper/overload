@@ -1330,13 +1330,15 @@ async function renderNexusOAuth(d) {
       </div>
       ${d.error ? `<div class="notice warn small" style="margin-top:10px">${esc(d.error)}</div>` : ''}`;
   } else {
+    const notReady = d && d.clientReady === false;
     box.innerHTML = `
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <span class="pill orange">not signed in</span>
-        <button class="btn small" data-oauth-signin ${d && d.pending ? 'disabled' : ''}>${d && d.pending ? 'Waiting for browser…' : 'Sign in with Nexus'}</button>
-        ${d && d.pending && state._oauthUrl ? `<a class="btn ghost small" href="${esc(state._oauthUrl)}" target="_blank" rel="noopener">Open sign-in page</a>` : ''}
+        <span class="pill orange">${notReady ? 'sign-in coming soon' : 'not signed in'}</span>
+        <button class="btn small" data-oauth-signin ${notReady || (d && d.pending) ? 'disabled' : ''}>${notReady ? 'Sign in with Nexus (pending approval)' : (d && d.pending ? 'Waiting for browser…' : 'Sign in with Nexus')}</button>
+        ${!notReady && d && d.pending && state._oauthUrl ? `<a class="btn ghost small" href="${esc(state._oauthUrl)}" target="_blank" rel="noopener">Open sign-in page</a>` : ''}
       </div>
-      ${d && d.pending ? '<p class="muted small" style="margin-top:8px">Finish signing in in the browser tab that opened. This tab updates by itself when you are done.</p>' : ''}
+      ${notReady ? '<p class="muted small" style="margin-top:8px">Nexus Mods is still approving Overload\'s sign-in app (OAuth 2.0 — no API key needed). Sign-in will be switched on in a small update as soon as it\'s approved. Auditing, load order, fixes and launching work without it.</p>' : ''}
+      ${!notReady && d && d.pending ? '<p class="muted small" style="margin-top:8px">Finish signing in in the browser tab that opened. This tab updates by itself when you are done.</p>' : ''}
       ${d && d.error ? `<div class="notice warn small" style="margin-top:10px">${esc(d.error)}</div>` : ''}`;
   }
   const startBtn = $('#nx-start');
@@ -1422,7 +1424,7 @@ async function loadNexusUi() {
     renderNexusOAuth(auth);
     if (!state._oauthPolling && auth.pending) pollNexusOAuth();
     statusEl.innerHTML = plan.ok
-      ? `<p class="muted small">Plan: <strong style="color:var(--text)">${fmt(plan.downloadable)}</strong> downloadable active mods (${fmt(plan.skipped)} skipped — no pinned file).${plan.signedIn ? '' : ' <span class="pill orange">sign in above to start downloads</span>'} Archives go to <span class="mono">${esc(plan.downloadDir || '')}</span>, extracted mod folders to <span class="mono">${esc(plan.collectionDir || '')}</span>. Extractor: <span class="mono">${esc(plan.extractor || 'none found')}</span></p>`
+      ? `<p class="muted small">Plan: <strong style="color:var(--text)">${fmt(plan.downloadable)}</strong> downloadable active mods (${fmt(plan.skipped)} skipped — no pinned file).${plan.signedIn ? '' : (auth.clientReady === false ? ' <span class="pill orange">Nexus sign-in is pending approval — downloads will be enabled once Nexus approves the app</span>' : ' <span class="pill orange">sign in above to start downloads</span>')} Archives go to <span class="mono">${esc(plan.downloadDir || '')}</span>, extracted mod folders to <span class="mono">${esc(plan.collectionDir || '')}</span>. Extractor: <span class="mono">${esc(plan.extractor || 'none found')}</span></p>`
       : '<p class="muted small">Could not build the download plan. Rescan first.</p>';
     updateNexusJobUi(job, Boolean(auth.signedIn));
   } catch (err) {

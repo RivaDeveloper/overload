@@ -4,7 +4,7 @@ Subject: Re: Overload — API keys removed, OAuth 2.0 client registration reques
 
 Hello Oliver,
 
-Thanks for the review. I've updated Overload (2.12.0, live on the mod page)
+Thanks for the review. I've updated Overload (2.12.1, live on the mod page)
 to remove personal API keys completely and use OAuth 2.0 Authorization Code
 + PKCE (public client, no client secret) in the system browser — same as
 Vortex. The API-key UI/endpoint is gone and old saved keys are deleted on
@@ -21,11 +21,11 @@ Registration details:
 - Scopes: openid profile email
 - Public client; authorization code + PKCE (S256)
 
-2.12.0 uses a temporary client ID and will return invalid_client until the
+2.12.1 uses a temporary client ID and will return invalid_client until the
 registered ID is issued. Please send the Client ID and I'll embed it,
 rebuild and publish the next point release immediately. Also, if possible,
-please continue the manual review of the 2.12.0 installer
-(SHA-256: D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064).
+please continue the manual review of the 2.12.1 installer
+(SHA-256: 5A494D4A25C4EA5BE26CDFB0CA8DE8CA0E32CFF4559978255C0BF275D52D87FD).
 
 Thanks,
 AZzarashi

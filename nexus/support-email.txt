@@ -1,9 +1,9 @@
 To: support@nexusmods.com
-Subject: File review request — "Overload Setup 2.12.0" quarantined (my mod: https://www.nexusmods.com/cyberpunk2077/mods/41400)
+Subject: File review request — "Overload Setup 2.12.1" quarantined (my mod: https://www.nexusmods.com/cyberpunk2077/mods/41400)
 
 Hello Nexus Mods support team,
 
-My mod file "Overload Setup 2.12.0" (116.4 MB, uploaded 17 Dec 2026 to
+My mod file "Overload Setup 2.12.1" (116.4 MB, uploaded 17 Dec 2026 to
 https://www.nexusmods.com/cyberpunk2077/mods/41400) was quarantined by your
 automated safety checks. I understand this is common for unsigned
 executables, so I'm writing to request a manual review, as suggested in
@@ -33,14 +33,14 @@ How to build it from source (details in BUILDING.md in the repo):
 2. Clone the repo and run: npm ci
 3. Run: npm run dist
    This runs electron-builder (--win nsis) and produces
-   "Overload Setup 2.12.0.exe" in dist\, from the exact sources in the repo
+   "Overload Setup 2.12.1.exe" in dist\, from the exact sources in the repo
    (the `build` section of package.json lists precisely which files are
    packaged).
 
 File identification:
-- SHA-256: D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064
+- SHA-256: 5A494D4A25C4EA5BE26CDFB0CA8DE8CA0E32CFF4559978255C0BF275D52D87FD
 - VirusTotal search for this hash:
-  https://www.virustotal.com/gui/search/D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064
+  https://www.virustotal.com/gui/search/5A494D4A25C4EA5BE26CDFB0CA8DE8CA0E32CFF4559978255C0BF275D52D87FD
 
 Notes for the reviewer:
 - The installer is unsigned, which triggers SmartScreen; the mod page

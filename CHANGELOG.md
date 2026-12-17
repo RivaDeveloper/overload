@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.1 — Nexus sign-in pending-approval notice
+
+- Updates tab now shows "sign-in coming soon" while Nexus reviews the OAuth
+  client registration, instead of sending users to an "unknown client" error
+  page. Sign-in switches on in a small update once the Client ID is issued.
+
 ## 2.12.0 — Nexus OAuth 2.0 sign-in (no API keys)
 
 - Nexus sign-in now uses OAuth 2.0 Authorization Code + PKCE (public

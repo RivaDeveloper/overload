@@ -747,6 +747,9 @@ const NEXUS_OAUTH_JWKS_URL = `${NEXUS_OAUTH_BASE}/discovery/keys`;
 // Registered public OAuth client for Overload (issued by Nexus Mods support).
 // OVERLOAD_OAUTH_CLIENT_ID / OVERLOAD_OAUTH_REDIRECT_URI exist for local testing.
 const NEXUS_OAUTH_CLIENT_ID = String(process.env.OVERLOAD_OAUTH_CLIENT_ID || 'overload_loopback').trim();
+// Until Nexus issues the registered Client ID, the placeholder keeps the login
+// server from rejecting users with a raw "unknown client" error page.
+const NEXUS_OAUTH_CLIENT_READY = Boolean(NEXUS_OAUTH_CLIENT_ID) && NEXUS_OAUTH_CLIENT_ID !== 'overload_loopback';
 const NEXUS_OAUTH_SCOPES = String(process.env.OVERLOAD_OAUTH_SCOPES || 'openid profile email').trim();
 const NEXUS_OAUTH_REDIRECT_URI = String(process.env.OVERLOAD_OAUTH_REDIRECT_URI || 'http://127.0.0.1:41400/oauth/callback').trim();
 const NEXUS_APP_NAME = 'Overload';
@@ -1086,6 +1089,9 @@ async function ensureNexusOAuthServer() {
 }
 
 async function startNexusOAuth() {
+  if (!NEXUS_OAUTH_CLIENT_READY) {
+    throw new Error('Nexus sign-in is awaiting OAuth client approval from Nexus Mods — it will be enabled in the next small update. Everything else in Overload works without signing in.');
+  }
   if (!NEXUS_OAUTH_CLIENT_ID) throw new Error('Nexus OAuth client ID is not configured');
   await ensureNexusOAuthServer();
   const verifier = crypto.randomBytes(48).toString('base64url'); // 64 chars, within RFC 7636's 43–128
@@ -1131,6 +1137,7 @@ function nexusOAuthStatus() {
     user: tokens && tokens.user ? { username: tokens.user.username || '', premium: Boolean(tokens.user.premium) } : null,
     expiresAt: tokens && tokens.expiresAt ? new Date(tokens.expiresAt).toISOString() : null,
     pending,
+    clientReady: NEXUS_OAUTH_CLIENT_READY,
     error: nexusOAuthLastError || '',
     lastSuccessAt: nexusOAuthLastSuccessAt || '',
   };
