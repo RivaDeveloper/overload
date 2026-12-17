@@ -1,12 +1,21 @@
 To: support@nexusmods.com
-Subject: File review request — "Overload Setup 2.11.0" quarantined (my mod: [PASTE LIVE MOD URL HERE])
+Subject: File review request — "Overload Setup 2.12.0" quarantined (my mod: https://www.nexusmods.com/cyberpunk2077/mods/41400)
 
 Hello Nexus Mods support team,
 
-My mod file "Overload Setup 2.11.0" (116.4 MB, uploaded 15 Dec 2026 to my mod
-[PASTE LIVE MOD URL HERE]) was quarantined by your automated safety checks.
-I understand this is common for unsigned executables, so I'm writing to
-request a manual review, as suggested in the quarantine notice.
+My mod file "Overload Setup 2.12.0" (116.4 MB, uploaded 17 Dec 2026 to
+https://www.nexusmods.com/cyberpunk2077/mods/41400) was quarantined by your
+automated safety checks. I understand this is common for unsigned
+executables, so I'm writing to request a manual review, as suggested in
+the quarantine notice.
+
+This upload also resolves the API Acceptable Use Policy issue your team
+raised: personal API keys are gone. Overload now signs users in with
+OAuth 2.0 Authorization Code + PKCE (public client, no client secret) in
+their browser, the same flow as Vortex. The old API-key UI/endpoints were
+removed and any previously saved key is deleted on first launch. An OAuth
+client registration request with the application details is included with
+this upload to obtain a registered Client ID from Nexus.
 
 Full source code is public here:
 https://github.com/RivaDeveloper/overload
@@ -14,9 +23,9 @@ https://github.com/RivaDeveloper/overload
 What the file is:
 Overload is a desktop mod-manager tool for Cyberpunk 2077 (Electron app +
 NSIS installer, built with electron-builder). It audits a mod collection,
-checks Nexus for updates using the user's own API key, and can deploy mods
-to the game folder. It contains no-purpose-built obfuscation; everything is
-plain JavaScript/Python-free Node code in the repository (electron/,
+checks Nexus for updates using the user's own Nexus OAuth sign-in, and can
+deploy mods to the game folder. It contains no purpose-built obfuscation;
+everything is plain JavaScript Node code in the repository (electron/,
 server.js, scanner.js, public/).
 
 How to build it from source (details in BUILDING.md in the repo):
@@ -24,21 +33,23 @@ How to build it from source (details in BUILDING.md in the repo):
 2. Clone the repo and run: npm ci
 3. Run: npm run dist
    This runs electron-builder (--win nsis) and produces
-   "Overload Setup 2.11.0.exe" in dist\, from the exact sources in the repo
+   "Overload Setup 2.12.0.exe" in dist\, from the exact sources in the repo
    (the `build` section of package.json lists precisely which files are
    packaged).
 
 File identification:
-- SHA-256: 6F462EED08B9B455548107208E089F3041035AE0C2B1D0C28753AA8DA6E3B568
+- SHA-256: D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064
 - VirusTotal search for this hash:
-  https://www.virustotal.com/gui/search/6F462EED08B9B455548107208E089F3041035AE0C2B1D0C28753AA8DA6E3B568
+  https://www.virustotal.com/gui/search/D33503E26B861F5076263FCA9CFC35B2131876A35A61582ABFB05DAF378A7064
 
 Notes for the reviewer:
 - The installer is unsigned, which triggers SmartScreen; the mod page
   already tells users to expect that warning.
 - The app runs a local server bound to 127.0.0.1 only. It makes no network
-  calls except to nexusmods.com when the user explicitly triggers an
-  update/download scan with their own API key.
+  calls except to nexusmods.com and users.nexusmods.com's OAuth endpoints
+  when the user explicitly signs in or triggers a scan/download.
+- OAuth tokens are kept only on the user's PC (encrypted with Windows DPAPI
+  in the desktop app) and are revoked/removed on sign-out.
 - User mod files are only modified when the user clicks an explicit
   update/fix button, and every change is backed up with Undo.
 - Electron-packaged apps are sometimes flagged heuristically; I believe

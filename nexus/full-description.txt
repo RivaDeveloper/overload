@@ -8,11 +8,11 @@ Too much chrome, too many mods. If your collection has grown to hundreds or thou
 Requirements for use are minimal: Vortex is optional, a Nexus account is optional, and everything runs locally on your PC.
 
 Installation instructions
-1. Download and run Overload Setup 2.11.0.exe.
+1. Download and run Overload Setup 2.12.0.exe.
 2. Windows SmartScreen may warn because the installer is unsigned. Choose "More info" → "Run anyway".
 3. On first launch, the setup wizard finds your game install automatically (Steam / Epic / GOG / registry). If Vortex is installed, it also finds your Vortex staging folder. You can change both later under Health → Game & Vortex paths.
-4. Click Rescan to audit your collection. No Nexus key is needed for this.
-5. Optional: add your free Nexus API key in Settings to enable update scans, one-click updates, collection downloads and mod pictures.
+4. Click Rescan to audit your collection. No Nexus sign-in is needed for this.
+5. Optional: click "Sign in with Nexus" in the Updates tab (OAuth 2.0 in your browser — no API key to create or paste) to enable update scans, one-click updates, collection downloads and mod pictures.
 
 That's it. Updates to Overload install over the top — your settings, scans and backups are kept.
 
@@ -34,15 +34,15 @@ Main features
 [Insert IMAGE 4 here: screenshots\04-catalog.jpg — Catalog of 1,400+ mods]
 
 - Vortex-free deploy kit: export a manifest and one-command installer that recreates your exact deployment on any PC. You never need Vortex to maintain or launch the collection.
-- Collection downloader: re-download your whole collection from Nexus with your own API key, pinned to the exact versions you use.
+- Collection downloader: re-download your whole collection from Nexus with OAuth 2.0 sign-in (no API key), pinned to the exact versions you use.
 - Launcher: start and stop the game from the app (direct exe or Steam), with pre-launch warnings when something in the collection would crash the game.
 
-Privacy and safety: everything runs locally. No telemetry, no ads, no account required. Your Nexus API key is only sent to Nexus when you trigger a download, and in the desktop app it is stored encrypted with your Windows account. The audit is read-only; anything that changes files is an explicit button, with backups and Undo.
+Privacy and safety: everything runs locally. No telemetry, no ads, no account required. Nexus sign-in uses OAuth 2.0 Authorization Code + PKCE in your browser — Overload never asks for your password or a personal API key. Tokens stay on your PC (encrypted with your Windows account in the desktop app) and are only sent to Nexus when you trigger a download, scan or image refresh. The audit is read-only; anything that changes files is an explicit button, with backups and Undo.
 
 Requirements
 - Windows 10 or 11 (Cyberpunk 2077 is only required to launch the game)
 - Vortex is OPTIONAL — if present its staging folder is detected automatically; otherwise point Overload at any staging/collection folder or let it download and deploy the collection itself
-- A Nexus Mods account + free API key is OPTIONAL — only needed for update scans, downloads and mod pictures
+- A Nexus Mods account is OPTIONAL — OAuth 2.0 sign-in in the app (no API key) is only needed for update scans, downloads and mod pictures
 - About 120 MB disk space for the app, plus space for update backups (configurable)
 
 Shout outs

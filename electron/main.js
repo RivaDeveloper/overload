@@ -8,7 +8,7 @@
  * Node integration; it can only reach 127.0.0.1 and the app's own UI.
  */
 
-const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -42,32 +42,11 @@ migrateUserData();
 const USER_DATA = app.getPath('userData');
 fs.mkdirSync(USER_DATA, { recursive: true });
 
-// Nexus key at rest: encrypt with OS keychain (DPAPI on Windows) when
-// available; the server reads the decrypted value from the environment.
-function settingsPath() { return path.join(USER_DATA, 'settings.json'); }
-function readSettingsFile() {
-  try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8').replace(/^\uFEFF/, '')); } catch { return {}; }
-}
-function writeSettingsFile(data) {
-  fs.writeFileSync(settingsPath(), JSON.stringify(data, null, 2), 'utf8');
-}
-function initKeyStorage() {
-  try {
-    if (!safeStorage.isEncryptionAvailable()) return;
-    const settings = readSettingsFile();
-    if (settings.nexusApiKey) {
-      settings.nexusApiKeyEncrypted = safeStorage.encryptString(settings.nexusApiKey).toString('base64');
-      delete settings.nexusApiKey;
-      writeSettingsFile(settings);
-    }
-    if (settings.nexusApiKeyEncrypted) {
-      process.env.__NCA_NEXUS_KEY = safeStorage.decryptString(Buffer.from(settings.nexusApiKeyEncrypted, 'base64'));
-    }
-  } catch { /* fall back to plaintext settings (web/dev mode) */ }
-}
+// OAuth tokens live in settings.json, encrypted with Electron safeStorage
+// (DPAPI on Windows) by server.js when the app runs inside Electron.
 
-// Catalog and settings live in %APPDATA%\Night City Mod Audit. The bundled
-// Nexus snapshot is read from the app package.
+// Catalog and settings live in %APPDATA%\Overload. The bundled Nexus snapshot
+// is read from the app package.
 process.env.CP2077_DATA_DIR = USER_DATA;
 
 let mainWindow = null;
@@ -244,27 +223,15 @@ async function createWindow() {
   await win.loadURL(`http://${serverInfo.host}:${serverInfo.port}/`);
 }
 
-ipcMain.handle('nexuskey:encrypt', (event, plain) => {
+ipcMain.handle('shell:openExternal', async (event, url) => {
   try {
-    if (!safeStorage.isEncryptionAvailable()) return { ok: false };
-    const settings = readSettingsFile();
-    settings.nexusApiKeyEncrypted = safeStorage.encryptString(String(plain || '')).toString('base64');
-    delete settings.nexusApiKey;
-    writeSettingsFile(settings);
-    process.env.__NCA_NEXUS_KEY = String(plain || '');
+    const parsed = new URL(String(url || ''));
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { ok: false, error: 'unsupported URL' };
+    await shell.openExternal(parsed.toString());
     return { ok: true };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   }
-});
-ipcMain.on('nexuskey:clear', () => {
-  try {
-    const settings = readSettingsFile();
-    delete settings.nexusApiKey;
-    delete settings.nexusApiKeyEncrypted;
-    writeSettingsFile(settings);
-  } catch { /* ignore */ }
-  process.env.__NCA_NEXUS_KEY = '';
 });
 ipcMain.handle('dialog:pickFolder', async () => {
   const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
@@ -283,7 +250,6 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
-  initKeyStorage();
   configureDownloads();
   buildMenu();
   try {

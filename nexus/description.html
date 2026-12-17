@@ -20,7 +20,7 @@
 <li><strong>Load order</strong> — drag-and-drop REDmod editor saved straight into the game file, plus a global priority editor for all mods.</li>
 <li><strong>Conflicts</strong> — direct file collisions with the current load-order winners, in plain language.</li>
 <li><strong>Vortex-free deploy kit</strong> — export a manifest and a one-command installer that recreates your exact deployment on any PC. No Vortex required to maintain or launch the collection.</li>
-<li><strong>Collection downloader</strong> — re-download your whole collection from Nexus with your own API key, pinned to the exact versions you use.</li>
+<li><strong>Collection downloader</strong> — re-download your whole collection from Nexus with OAuth 2.0 sign-in (no API key), pinned to the exact versions you use.</li>
 <li><strong>Launcher</strong> — launch and stop the game from the app (direct exe or Steam), with pre-launch warnings when something would crash.</li>
 </ul>
 
@@ -34,14 +34,14 @@
 <ul>
 <li>Windows 10/11. Cyberpunk 2077 itself is only required to launch the game.</li>
 <li>Vortex is <strong>optional</strong> — if present, its staging folder is detected automatically. Otherwise point Overload at any staging/collection folder, or let it download and deploy the collection itself.</li>
-<li>A Nexus Mods account + free API key is optional — only needed for update scans, downloads and mod pictures.</li>
+<li>A Nexus Mods account is optional — OAuth 2.0 sign-in in the app (no API key) is only needed for update scans, downloads and mod pictures.</li>
 </ul>
 
 <h2>Install</h2>
 <p>Run the setup executable. On first launch, the setup wizard auto-detects your game install (Steam/Epic/GOG/registry) and Vortex staging folder — or set them manually under Health → Game &amp; Vortex paths. The installer is unsigned, so Windows SmartScreen may warn: choose <em>More info → Run anyway</em>. Updates install over the top; your settings, scans and backups are kept.</p>
 
 <h2>Privacy &amp; safety</h2>
-<p>Everything runs locally. No telemetry, no ads, no account required. Your Nexus API key never leaves your PC except to talk to Nexus when you trigger a download, and in the desktop app it is stored encrypted with your Windows account. The audit is read-only; anything that changes files is an explicit button, with backups and Undo.</p>
+<p>Everything runs locally. No telemetry, no ads, no account required. Nexus sign-in uses OAuth 2.0 Authorization Code + PKCE in your browser — Overload never asks for your password or a personal API key. Access tokens stay on your PC (encrypted with your Windows account in the desktop app) and are sent only to Nexus when you trigger a download, scan or image refresh. The audit is read-only; anything that changes files is an explicit button, with backups and Undo.</p>
 
 <h2>FAQ</h2>
 <p><strong>Do I still need Vortex?</strong><br>No. With a Vortex collection it reads your staging and deployment. Without one it can download your collection from Nexus and deploy it itself.<br/>

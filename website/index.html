@@ -36,7 +36,7 @@
       <img class="hero-logo" src="assets/logo/logo-horizontal.png" alt="Overload — Cyberpunk 2077 Mod Manager">
       <p class="hero-tag">Too much chrome at once goes cyberpsycho. Overload manages the overload: audit, update, order, fix, deploy and launch your <strong>entire Cyberpunk 2077 collection</strong> — with or without Vortex.</p>
       <div class="hero-ctas">
-        <a class="btn btn-primary" data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.11.0/Overload.Setup.2.11.0.exe">&#8595; Download for Windows</a>
+        <a class="btn btn-primary" data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.12.0/Overload.Setup.2.12.0.exe">&#8595; Download for Windows</a>
         <a class="btn btn-ghost" href="#features">See what it does</a>
         <a class="btn btn-bmc" href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener">&#9749; Buy me a coffee</a>
       </div>
@@ -99,7 +99,7 @@
         <article class="how-card">
           <div class="how-step">C</div>
           <h3>Fresh PC, no files</h3>
-          <p>Like a Vortex Collection: Overload re-downloads every active mod at its exact pinned version from Nexus using your API key, extracts them, and reports failures with links.</p>
+          <p>Like a Vortex Collection: Overload re-downloads every active mod at its exact pinned version from Nexus with OAuth 2.0 sign-in (no API key), extracts them, and reports failures with links.</p>
         </article>
       </div>
       <div class="how-note">
@@ -136,11 +136,11 @@
       <div class="dl-card">
         <img src="assets/logo/icon-256.png" alt="Overload emblem" width="96" height="96">
         <div>
-          <h3>Free download — v2.11.0</h3>
+          <h3>Free download — v2.12.0</h3>
           <p>Windows installer, 122 MB (per-user, no admin rights). Unsigned — SmartScreen may warn on first run; choose <em>More info → Run anyway</em>. Vortex is optional; a Nexus account is only needed for online features.</p>
           <p class="muted small">Also on <a data-nexus-link href="#download">Nexus Mods</a> · <a href="https://github.com/RivaDeveloper/overload/releases" target="_blank" rel="noopener">all versions on GitHub</a></p>
         </div>
-        <a class="btn btn-primary" data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.11.0/Overload.Setup.2.11.0.exe">&#8595; Download Overload 2.11.0</a>
+        <a class="btn btn-primary" data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.12.0/Overload.Setup.2.12.0.exe">&#8595; Download Overload 2.12.0</a>
       </div>
       <div class="dl-card support-card">
         <img src="assets/logo/bmc-button.png" alt="Buy me a coffee" height="44">
@@ -169,8 +169,8 @@
           <p>Log Doctor spots the failure signatures in your RED4ext/CET logs (e.g. “Detour error code: 6”, “Only 2.50 is supported”), the Framework Updater fetches the new builds, and readiness checks tell you exactly what’s still stale.</p>
         </details>
         <details>
-          <summary>Is my Nexus API key safe?</summary>
-          <p>It never leaves your PC except to talk to Nexus when you trigger a scan/download. In the desktop app it’s stored encrypted with Windows DPAPI. No telemetry, no accounts in the app.</p>
+          <summary>Is my Nexus sign-in safe?</summary>
+          <p>Overload signs in with Nexus using OAuth 2.0 + PKCE in your browser — it never asks for your password or a personal API key. Tokens never leave your PC except to talk to Nexus when you trigger a scan/download, and in the desktop app they’re stored encrypted with Windows DPAPI. Sign out any time to revoke access. No telemetry.</p>
         </details>
         <details>
           <summary>Is this affiliated with CD PROJEKT RED or Nexus Mods?</summary>
@@ -184,7 +184,7 @@
     <img src="assets/logo/logo-horizontal.png" alt="Overload" class="foot-logo">
     <p>Overload — Cyberpunk 2077 Mod Manager &middot; Fan-made tool, not affiliated with CD PROJEKT RED or Nexus Mods.</p>
     <p class="foot-links">
-      <a data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.11.0/Overload.Setup.2.11.0.exe">Download</a> &middot;
+      <a data-download-link href="https://github.com/RivaDeveloper/overload/releases/download/v2.12.0/Overload.Setup.2.12.0.exe">Download</a> &middot;
       <a href="https://www.buymeacoffee.com/AZzarashi" target="_blank" rel="noopener">Buy Me a Coffee</a> &middot;
       <a href="#top">Back to top</a>
     </p>

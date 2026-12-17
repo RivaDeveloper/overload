@@ -26,7 +26,7 @@ if you just want to inspect the packaged `app.asar`.
 
 Per the `build` section of `package.json`, the app archive contains only:
 
-- `electron/` — the Electron shell (window, menus, DPAPI key storage)
+- `electron/` — the Electron shell (window, menus, external-link handling)
 - `server.js` — local HTTP API used by the UI
 - `scanner.js` — reads the mod collection, deployment and logs (read-only)
 - `public/` — the web UI served locally by the app
@@ -34,7 +34,7 @@ Per the `build` section of `package.json`, the app archive contains only:
 - `data/nexus-meta.json` — public Nexus metadata cache shipped with the app
 
 The Windows icon is `build/icon.ico`. Installs are per-user; user data
-(settings, Nexus API key, catalog caches, backups) lives under
+(settings, Nexus OAuth tokens, catalog caches, backups) lives under
 `%APPDATA%\Overload` and is never part of the build.
 
 ## Run without packaging

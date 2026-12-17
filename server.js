@@ -10,6 +10,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const { URL } = require('url');
 const { scan, writeCatalog, CATALOG_PATH, GAME: GAME_PATH, STAGING, walkFiles } = require('./scanner');
 
@@ -727,11 +728,412 @@ async function resetRedmodOrder(catalog) {
 
 // --- Nexus downloader -------------------------------------------------------
 
-function readNexusKey() {
-  // Electron packaged app: key decrypted by main process (DPAPI) into env.
-  if (process.env.__NCA_NEXUS_KEY) return String(process.env.__NCA_NEXUS_KEY).trim();
+// ---------------------------------------------------------------------------
+// Nexus OAuth 2.0 (Authorization Code + PKCE, public client)
+//
+// Nexus's API Acceptable Use Policy (help.nexusmods.com/article/114) does not
+// allow public apps to ask users for personal API keys. Overload signs in the
+// same way Vortex does: Authorization Code + PKCE (RFC 7636 S256), a loopback
+// redirect (RFC 8252) and no client secret. Tokens stay on this PC (encrypted
+// through Electron safeStorage / Windows DPAPI when available) and are sent
+// only to Nexus when the user triggers an action.
+// ---------------------------------------------------------------------------
+
+const NEXUS_OAUTH_BASE = String(process.env.OVERLOAD_OAUTH_BASE || 'https://users.nexusmods.com/oauth').replace(/\/+$/, '');
+const NEXUS_OAUTH_AUTHORIZE_URL = `${NEXUS_OAUTH_BASE}/authorize`;
+const NEXUS_OAUTH_TOKEN_URL = `${NEXUS_OAUTH_BASE}/token`;
+const NEXUS_OAUTH_REVOKE_URL = `${NEXUS_OAUTH_BASE}/revoke`;
+const NEXUS_OAUTH_JWKS_URL = `${NEXUS_OAUTH_BASE}/discovery/keys`;
+// Registered public OAuth client for Overload (issued by Nexus Mods support).
+// OVERLOAD_OAUTH_CLIENT_ID / OVERLOAD_OAUTH_REDIRECT_URI exist for local testing.
+const NEXUS_OAUTH_CLIENT_ID = String(process.env.OVERLOAD_OAUTH_CLIENT_ID || 'overload_loopback').trim();
+const NEXUS_OAUTH_SCOPES = String(process.env.OVERLOAD_OAUTH_SCOPES || 'openid profile email').trim();
+const NEXUS_OAUTH_REDIRECT_URI = String(process.env.OVERLOAD_OAUTH_REDIRECT_URI || 'http://127.0.0.1:41400/oauth/callback').trim();
+const NEXUS_APP_NAME = 'Overload';
+
+let nexusOAuthTokens; // undefined = not loaded yet, null = signed out
+let nexusRefreshPromise = null;
+let nexusPendingAuth = null; // { state, verifier, redirectUri, createdAt }
+let nexusOAuthLastError = '';
+let nexusOAuthLastSuccessAt = '';
+let nexusOAuthServer = null;
+let nexusOAuthServerTarget = '';
+let nexusJwksCache = { at: 0, keys: [] };
+
+// In the Electron desktop app this module runs in the main process, so
+// safeStorage (DPAPI on Windows) is available. Under plain `node server.js`
+// (dev/web mode) tokens are stored in the local settings file unencrypted.
+function electronSafeStorage() {
+  try {
+    const electron = require('electron');
+    if (electron && electron.safeStorage && typeof electron.safeStorage.isEncryptionAvailable === 'function'
+      && electron.safeStorage.isEncryptionAvailable()) {
+      return electron.safeStorage;
+    }
+  } catch { /* not running inside Electron */ }
+  return null;
+}
+
+function normalizeNexusTokens(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const accessToken = String(raw.accessToken || raw.access_token || '');
+  const refreshToken = String(raw.refreshToken || raw.refresh_token || '');
+  if (!accessToken && !refreshToken) return null;
+  return {
+    accessToken,
+    refreshToken,
+    tokenType: String(raw.tokenType || raw.token_type || 'Bearer'),
+    scope: String(raw.scope || ''),
+    expiresAt: Number(raw.expiresAt || 0),
+    signedInAt: String(raw.signedInAt || new Date().toISOString()),
+    user: raw.user && typeof raw.user === 'object' ? raw.user : null,
+  };
+}
+
+function readNexusTokens() {
+  if (nexusOAuthTokens !== undefined) return nexusOAuthTokens;
+  let tokens = null;
+  let wasPlaintext = false;
+  try {
+    const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
+    if (settings.nexusOAuthEncrypted) {
+      const ss = electronSafeStorage();
+      if (ss) {
+        try { tokens = JSON.parse(ss.decryptString(Buffer.from(String(settings.nexusOAuthEncrypted), 'base64'))); }
+        catch { tokens = null; }
+      }
+    } else if (settings.nexusOAuth && typeof settings.nexusOAuth === 'object') {
+      tokens = normalizeNexusTokens(settings.nexusOAuth);
+      wasPlaintext = true;
+    }
+  } catch { tokens = null; }
+  nexusOAuthTokens = normalizeNexusTokens(tokens);
+  // Upgrade a plaintext token store to OS-encrypted storage when available.
+  if (wasPlaintext && nexusOAuthTokens && electronSafeStorage()) {
+    try { saveNexusTokens(nexusOAuthTokens); } catch { /* best-effort */ }
+  }
+  return nexusOAuthTokens;
+}
+
+function saveNexusTokens(tokens) {
+  const normalized = normalizeNexusTokens(tokens);
+  nexusOAuthTokens = normalized;
   const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
-  return String(settings.nexusApiKey || '').trim();
+  delete settings.nexusApiKey;
+  delete settings.nexusApiKeyEncrypted;
+  delete settings.nexusOAuth;
+  delete settings.nexusOAuthEncrypted;
+  if (normalized) {
+    const ss = electronSafeStorage();
+    if (ss) settings.nexusOAuthEncrypted = ss.encryptString(JSON.stringify(normalized)).toString('base64');
+    else settings.nexusOAuth = normalized;
+  }
+  writeJsonFile(NEXUS_SETTINGS_FILE, settings);
+}
+
+function clearNexusTokens() {
+  saveNexusTokens(null);
+}
+
+// Old versions asked users to paste a personal Nexus API key. Remove any
+// legacy key material so only the OAuth token store remains.
+function stripLegacyNexusKey() {
+  try {
+    const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
+    let changed = false;
+    if ('nexusApiKey' in settings) { delete settings.nexusApiKey; changed = true; }
+    if ('nexusApiKeyEncrypted' in settings) { delete settings.nexusApiKeyEncrypted; changed = true; }
+    if (changed) writeJsonFile(NEXUS_SETTINGS_FILE, settings);
+  } catch { /* best-effort */ }
+  try { delete process.env.__NCA_NEXUS_KEY; } catch { /* ignore */ }
+}
+stripLegacyNexusKey();
+
+function nexusSignedIn() {
+  const tokens = readNexusTokens();
+  return Boolean(tokens && (tokens.accessToken || tokens.refreshToken));
+}
+
+function decodeJwtJson(segment) {
+  try {
+    return JSON.parse(Buffer.from(String(segment || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  } catch { return null; }
+}
+
+async function verifyNexusAccessToken(jwt) {
+  const parts = String(jwt || '').split('.');
+  if (parts.length !== 3) throw new Error('Nexus returned an unexpected access token format');
+  const header = decodeJwtJson(parts[0]);
+  const payload = decodeJwtJson(parts[1]);
+  if (!header || !payload) throw new Error('Nexus returned an unreadable access token');
+  if (header.alg !== 'RS256') throw new Error(`Nexus access token uses an unexpected algorithm (${header.alg || 'none'})`);
+  if (!nexusJwksCache.keys.length || Date.now() - nexusJwksCache.at > 60 * 60 * 1000) {
+    const res = await fetch(NEXUS_OAUTH_JWKS_URL, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`could not fetch Nexus signing keys (${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    nexusJwksCache = { at: Date.now(), keys: Array.isArray(data.keys) ? data.keys : [] };
+  }
+  const candidates = nexusJwksCache.keys.filter((k) => k && k.kty === 'RSA' && (!header.kid || k.kid === header.kid));
+  if (!candidates.length) throw new Error('Nexus signing key for this token was not found');
+  const signingInput = Buffer.from(`${parts[0]}.${parts[1]}`);
+  const sig = Buffer.from(parts[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  let valid = false;
+  for (const jwk of candidates) {
+    try {
+      const key = crypto.createPublicKey({ key: { kty: 'RSA', n: jwk.n, e: jwk.e }, format: 'jwk' });
+      if (crypto.verify('RSA-SHA256', signingInput, key, sig)) { valid = true; break; }
+    } catch { /* try the next key */ }
+  }
+  if (!valid) throw new Error('Nexus access token signature verification failed');
+  return payload;
+}
+
+function nexusUserFromPayload(payload, fallback) {
+  const u = (payload && payload.user && typeof payload.user === 'object') ? payload.user : (payload || {});
+  const roles = Array.isArray(u.membership_roles) ? u.membership_roles.map(String) : [];
+  const prev = fallback || {};
+  return {
+    id: String(u.id || (payload && payload.sub) || prev.id || ''),
+    username: String(u.username || u.name || prev.username || ''),
+    premium: roles.includes('premium') || roles.includes('lifetimepremium') || Boolean(prev.premium),
+    roles,
+  };
+}
+
+async function nexusTokensFromResponse(data, previous) {
+  const accessToken = String((data && data.access_token) || '');
+  if (!accessToken) throw new Error('Nexus did not return an access token');
+  const payload = await verifyNexusAccessToken(accessToken);
+  const user = nexusUserFromPayload(payload, previous && previous.user);
+  const expiresIn = Number(data.expires_in) || 0;
+  return normalizeNexusTokens({
+    accessToken,
+    refreshToken: String(data.refresh_token || (previous && previous.refreshToken) || ''),
+    tokenType: String(data.token_type || 'Bearer'),
+    scope: String(data.scope || (previous && previous.scope) || ''),
+    expiresAt: expiresIn > 0 ? Date.now() + expiresIn * 1000 : Date.now() + 60 * 60 * 1000,
+    signedInAt: (previous && previous.signedInAt) || new Date().toISOString(),
+    user,
+  });
+}
+
+async function getNexusAccessToken(options = {}) {
+  const tokens = readNexusTokens();
+  if (!tokens) return null;
+  const stillValid = Boolean(tokens.accessToken && tokens.expiresAt && Date.now() < tokens.expiresAt - 60 * 1000);
+  if (!options.force && stillValid) return tokens.accessToken;
+  if (!tokens.refreshToken) {
+    return (tokens.accessToken && (!tokens.expiresAt || Date.now() < tokens.expiresAt)) ? tokens.accessToken : null;
+  }
+  if (nexusRefreshPromise) return nexusRefreshPromise;
+  nexusRefreshPromise = (async () => {
+    try {
+      const body = new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: NEXUS_OAUTH_CLIENT_ID,
+        refresh_token: tokens.refreshToken,
+      });
+      const res = await fetch(NEXUS_OAUTH_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status >= 400 && res.status < 500) {
+          clearNexusTokens();
+          nexusOAuthLastError = 'Your Nexus sign-in expired or was revoked — sign in again.';
+          return null;
+        }
+        throw new Error(`Nexus token refresh failed (${res.status})`);
+      }
+      const next = await nexusTokensFromResponse(data, tokens);
+      saveNexusTokens(next);
+      return next.accessToken;
+    } finally {
+      nexusRefreshPromise = null;
+    }
+  })();
+  return nexusRefreshPromise;
+}
+
+async function nexusAuthHeaders(extra = {}) {
+  const token = await getNexusAccessToken();
+  const headers = {
+    'Application-Name': NEXUS_APP_NAME,
+    'Application-Version': APP_VERSION || '0.0.0',
+    Accept: 'application/json',
+    ...extra,
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+async function nexusApiFetch(url, extraHeaders = {}, retryOn401 = true) {
+  const res = await fetch(url, { headers: await nexusAuthHeaders(extraHeaders) });
+  if (res.status === 401 && retryOn401) {
+    const refreshed = await getNexusAccessToken({ force: true }).catch(() => null);
+    if (refreshed) return fetch(url, { headers: await nexusAuthHeaders(extraHeaders) });
+  }
+  return res;
+}
+
+function nexusHttpError(res, what) {
+  if (res.status === 401 || res.status === 403) {
+    return new Error('Nexus sign-in is missing or expired — sign in again in the Updates tab');
+  }
+  return new Error(`Nexus API ${res.status} (${what})`);
+}
+
+function oauthHtml(title, message, ok) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const accent = ok ? '#1de9b6' : '#ff4d6d';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} — Overload</title>
+<style>html,body{margin:0;height:100%;background:#070910;color:#e8f6ff;font-family:"Segoe UI",Arial,sans-serif;display:flex;align-items:center;justify-content:center}main{max-width:560px;padding:32px;text-align:center;border:1px solid ${accent};border-radius:14px;background:#0d1119;box-shadow:0 0 40px ${ok ? 'rgba(29,233,182,.25)' : 'rgba(255,77,109,.25)'}}h1{font-size:20px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 12px;color:${accent}}p{line-height:1.6;margin:0;color:#a9b8c9}</style></head>
+<body><main><h1>${esc(title)}</h1><p>${esc(message)}</p></main></body></html>`;
+}
+
+function handleNexusOAuthCallback(req, res) {
+  const sendPage = (status, title, message, ok) => {
+    try {
+      res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.end(oauthHtml(title, message, ok));
+    } catch { /* client went away */ }
+  };
+  if (req.method !== 'GET') return sendPage(405, 'Method not allowed', 'Open the sign-in link from Overload again.', false);
+  let parsed;
+  try { parsed = new URL(req.url, 'http://127.0.0.1'); } catch { return sendPage(400, 'Bad request', 'Invalid callback URL.', false); }
+  let expectedPath = '/oauth/callback';
+  try { expectedPath = new URL(NEXUS_OAUTH_REDIRECT_URI).pathname; } catch { /* keep default */ }
+  if (parsed.pathname !== expectedPath) return sendPage(404, 'Not found', 'This is not the Overload sign-in callback.', false);
+
+  const pending = nexusPendingAuth;
+  const state = parsed.searchParams.get('state') || '';
+  const error = parsed.searchParams.get('error') || '';
+  const errorDescription = parsed.searchParams.get('error_description') || '';
+  if (error) {
+    if (pending && state && state !== pending.state) {
+      return sendPage(400, 'Sign-in failed', 'The sign-in response did not match this Overload session. Start sign-in again from Overload.', false);
+    }
+    nexusPendingAuth = null;
+    nexusOAuthLastError = `Nexus sign-in was cancelled or denied${errorDescription ? `: ${errorDescription}` : ` (${error})`}.`;
+    return sendPage(200, 'Sign-in cancelled', 'No access was granted. Close this tab and return to Overload.', false);
+  }
+  if (!pending || !state || state !== pending.state || Date.now() - pending.createdAt > 10 * 60 * 1000) {
+    return sendPage(400, 'Sign-in link expired', 'This sign-in link is invalid or has expired. Close this tab, return to Overload and press Sign in with Nexus again.', false);
+  }
+  const code = parsed.searchParams.get('code') || '';
+  if (!code) return sendPage(400, 'Sign-in failed', 'Nexus did not return an authorization code. Close this tab and try again from Overload.', false);
+  // The authorization code is single-use: consume the pending attempt now.
+  nexusPendingAuth = null;
+
+  (async () => {
+    try {
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: NEXUS_OAUTH_CLIENT_ID,
+        redirect_uri: pending.redirectUri,
+        code,
+        code_verifier: pending.verifier,
+      });
+      const tokenRes = await fetch(NEXUS_OAUTH_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body,
+      });
+      const data = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok) {
+        const detail = data.error_description || data.error || `HTTP ${tokenRes.status}`;
+        nexusOAuthLastError = `Nexus sign-in failed: ${detail}`;
+        return sendPage(400, 'Sign-in failed', `Nexus did not accept the sign-in (${detail}). Close this tab and try again from Overload.`, false);
+      }
+      const next = await nexusTokensFromResponse(data, null);
+      saveNexusTokens(next);
+      nexusOAuthLastError = '';
+      nexusOAuthLastSuccessAt = new Date().toISOString();
+      const name = next.user && next.user.username ? next.user.username : 'your Nexus account';
+      sendPage(200, 'Signed in', `Overload is now signed in as ${name}. You can close this tab and return to Overload.`, true);
+    } catch (err) {
+      nexusOAuthLastError = `Nexus sign-in failed: ${String(err.message || err)}`;
+      sendPage(500, 'Sign-in failed', `Something went wrong completing sign-in: ${String(err.message || err)}. Close this tab and try again from Overload.`, false);
+    }
+  })();
+}
+
+async function ensureNexusOAuthServer() {
+  const redirect = new URL(NEXUS_OAUTH_REDIRECT_URI);
+  if (redirect.protocol !== 'http:' || !/^(127\.0\.0\.1|localhost)$/.test(redirect.hostname)) {
+    throw new Error('OAuth redirect URI must be an http:// loopback address (127.0.0.1 or localhost)');
+  }
+  const port = Number(redirect.port || 80);
+  const target = `${redirect.hostname}:${port}`;
+  if (nexusOAuthServer && nexusOAuthServerTarget === target) return;
+  if (nexusOAuthServer) {
+    try { nexusOAuthServer.close(); } catch { /* ignore */ }
+    nexusOAuthServer = null;
+    nexusOAuthServerTarget = '';
+  }
+  const bindHost = redirect.hostname === 'localhost' ? '127.0.0.1' : redirect.hostname;
+  const server = http.createServer((req, res) => handleNexusOAuthCallback(req, res));
+  await new Promise((resolve, reject) => {
+    const onError = (err) => reject(new Error(`could not listen on ${redirect.hostname}:${port} for the Nexus sign-in callback (${err.code || err.message})`));
+    server.once('error', onError);
+    server.listen(port, bindHost, () => { server.removeListener('error', onError); resolve(); });
+  });
+  server.unref();
+  nexusOAuthServer = server;
+  nexusOAuthServerTarget = target;
+}
+
+async function startNexusOAuth() {
+  if (!NEXUS_OAUTH_CLIENT_ID) throw new Error('Nexus OAuth client ID is not configured');
+  await ensureNexusOAuthServer();
+  const verifier = crypto.randomBytes(48).toString('base64url'); // 64 chars, within RFC 7636's 43–128
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  const state = crypto.randomBytes(24).toString('base64url');
+  nexusPendingAuth = { state, verifier, redirectUri: NEXUS_OAUTH_REDIRECT_URI, createdAt: Date.now() };
+  nexusOAuthLastError = '';
+  const params = new URLSearchParams({
+    client_id: NEXUS_OAUTH_CLIENT_ID,
+    response_type: 'code',
+    scope: NEXUS_OAUTH_SCOPES,
+    redirect_uri: NEXUS_OAUTH_REDIRECT_URI,
+    state,
+    code_challenge_method: 'S256',
+    code_challenge: challenge,
+  });
+  return { authUrl: `${NEXUS_OAUTH_AUTHORIZE_URL}?${params.toString()}`, redirectUri: NEXUS_OAUTH_REDIRECT_URI, expiresInSeconds: 600 };
+}
+
+async function signOutNexus() {
+  const tokens = readNexusTokens();
+  nexusPendingAuth = null;
+  nexusOAuthLastError = '';
+  if (tokens) {
+    const token = tokens.refreshToken || tokens.accessToken;
+    try {
+      await fetch(NEXUS_OAUTH_REVOKE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({ token, token_type_hint: tokens.refreshToken ? 'refresh_token' : 'access_token', client_id: NEXUS_OAUTH_CLIENT_ID }),
+      });
+    } catch { /* local sign-out still proceeds */ }
+  }
+  clearNexusTokens();
+}
+
+function nexusOAuthStatus() {
+  const tokens = readNexusTokens();
+  const pending = Boolean(nexusPendingAuth && Date.now() - nexusPendingAuth.createdAt < 10 * 60 * 1000);
+  return {
+    ok: true,
+    signedIn: Boolean(tokens),
+    user: tokens && tokens.user ? { username: tokens.user.username || '', premium: Boolean(tokens.user.premium) } : null,
+    expiresAt: tokens && tokens.expiresAt ? new Date(tokens.expiresAt).toISOString() : null,
+    pending,
+    error: nexusOAuthLastError || '',
+    lastSuccessAt: nexusOAuthLastSuccessAt || '',
+  };
 }
 
 function nexusDownloadPlan(catalog) {
@@ -947,7 +1349,7 @@ async function downloadToFile(url, dest, headers = {}) {
   return fs.statSync(dest).size;
 }
 
-async function runNexusJob(plan, apiKey, extract) {
+async function runNexusJob(plan, extract) {
   nexusJob.running = true;
   nexusJob.cancelRequested = false;
   nexusJob.id = `job-${Date.now()}`;
@@ -968,21 +1370,15 @@ async function runNexusJob(plan, apiKey, extract) {
       const result = { modId: item.modId, fileId: item.fileId, name: item.name, ok: false, error: '', bytes: 0, file: '', extracted: false };
       try {
         const linkUrl = `https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(item.modId)}/files/${encodeURIComponent(item.fileId)}/download_link.json`;
-        const linkRes = await fetch(linkUrl, {
-          headers: {
-            apikey: apiKey,
-            'application-name': 'NightCityModAudit',
-            'application-version': '1.3.0',
-          },
-        });
-        if (!linkRes.ok) throw new Error(`Nexus API ${linkRes.status} (${linkRes.statusText || 'download link failed'})`);
+        const linkRes = await nexusApiFetch(linkUrl);
+        if (!linkRes.ok) throw nexusHttpError(linkRes, 'download link failed');
         const links = await linkRes.json().catch(() => []);
         const uri = Array.isArray(links) && links[0] && (links[0].uri || links[0].URI);
         if (!uri) throw new Error('Nexus returned no download link');
         const extMatch = String(item.fileName || '').match(/(\.[a-z0-9]+)$/i);
         const ext = extMatch ? extMatch[1].toLowerCase() : '.zip';
         const dest = path.join(NEXUS_DOWNLOAD_DIR, `${item.modId}-${item.fileId}${ext}`);
-        result.bytes = await downloadToFile(uri, dest, { 'application-name': 'NightCityModAudit' });
+        result.bytes = await downloadToFile(uri, dest, { 'Application-Name': NEXUS_APP_NAME, 'Application-Version': APP_VERSION || '0.0.0' });
         result.file = dest;
         result.ok = true;
         if (extract) {
@@ -1168,7 +1564,7 @@ function applyTweakPatch(catalog, record, property, requestedFiles) {
 
 // ---------------------------------------------------------------------------
 // 2.51 Framework Updater: detect outdated frameworks (incl. log evidence),
-// download current versions via the saved Nexus key, extract, and deploy
+// download current versions via the signed-in Nexus account, extract, and deploy
 // into the game folder with backup/undo. Applying via Vortex remains the
 // alternative path (tell the user both; never silently replace staging).
 // ---------------------------------------------------------------------------
@@ -1308,7 +1704,7 @@ async function frameworkStatus(catalog) {
     gameVersionExe: exeVersion,
     gameVersionCatalog: catalog.gameVersion,
     evidence,
-    keySet: Boolean(readNexusKey()),
+    signedIn: nexusSignedIn(),
     job: { ...fwJob },
     rows,
     backups: listFrameworkBackups(),
@@ -1316,11 +1712,9 @@ async function frameworkStatus(catalog) {
   };
 }
 
-async function latestNexusFile(apiKey, modId) {
-  const res = await fetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(modId)}/files.json`, {
-    headers: { apikey: apiKey, 'application-name': 'NightCityModAudit', 'application-version': '1.5.0' },
-  });
-  if (!res.ok) throw new Error(`Nexus API ${res.status} (file list failed)`);
+async function latestNexusFile(modId) {
+  const res = await nexusApiFetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(modId)}/files.json`);
+  if (!res.ok) throw nexusHttpError(res, 'file list failed');
   const data = await res.json().catch(() => ({}));
   const all = Array.isArray(data.files) ? data.files : [];
   const mains = all.filter((f) => f.category_id === 1);
@@ -1331,19 +1725,17 @@ async function latestNexusFile(apiKey, modId) {
   return { fileId: String(pick.file_id), version: String(pick.version || ''), fileName: String(pick.file_name || ''), size: pick.size || 0 };
 }
 
-async function runFrameworkDownload(def, apiKey) {
+async function runFrameworkDownload(def) {
   fwJob.running = true;
   fwJob.key = def.key;
   fwJob.error = '';
   fwJob.finishedAt = null;
   try {
     fwJob.step = `Looking up latest ${def.label} on Nexus…`;
-    const latest = await latestNexusFile(apiKey, def.modId);
+    const latest = await latestNexusFile(def.modId);
     fwJob.step = `Downloading ${def.label} ${latest.version || ''}…`;
-    const linkRes = await fetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(def.modId)}/files/${encodeURIComponent(latest.fileId)}/download_link.json`, {
-      headers: { apikey: apiKey, 'application-name': 'NightCityModAudit', 'application-version': '1.5.0' },
-    });
-    if (!linkRes.ok) throw new Error(`Nexus API ${linkRes.status} (download link failed)`);
+    const linkRes = await nexusApiFetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(def.modId)}/files/${encodeURIComponent(latest.fileId)}/download_link.json`);
+    if (!linkRes.ok) throw nexusHttpError(linkRes, 'download link failed');
     const links = await linkRes.json().catch(() => []);
     const uri = Array.isArray(links) && links[0] && (links[0].uri || links[0].URI);
     if (!uri) throw new Error('Nexus returned no download link');
@@ -1357,7 +1749,7 @@ async function runFrameworkDownload(def, apiKey) {
     if (existingSize > 0) {
       notify(`Using already-downloaded archive for ${def.label}…`);
     } else {
-      await downloadToFile(uri, dest, { 'application-name': 'NightCityModAudit' });
+      await downloadToFile(uri, dest, { 'Application-Name': NEXUS_APP_NAME, 'Application-Version': APP_VERSION || '0.0.0' });
     }
     fwJob.step = `Extracting ${def.label}…`;
     const extractDir = path.join(FW_UPDATE_DIR, 'extracted', `${def.key}-${latest.version || latest.fileId}`);
@@ -1815,7 +2207,7 @@ function computeOutdated(catalog) {
   return { outdated, scannedAt: cache.scannedAt || null, checked: Object.keys(cache.results || {}).length };
 }
 
-async function runUpdateScan(catalog, apiKey, options = {}) {
+async function runUpdateScan(catalog, options = {}) {
   const force = Boolean(options.force);
   const limit = options.limit > 0 ? options.limit : 0;
   const cache = readUpdateCache();
@@ -1845,11 +2237,11 @@ async function runUpdateScan(catalog, apiKey, options = {}) {
       try {
         let latest;
         try {
-          latest = await latestNexusFile(apiKey, modId);
+          latest = await latestNexusFile(modId);
         } catch (err) {
           if (/429/.test(String(err && err.message))) {
             await new Promise((r) => setTimeout(r, 2000));
-            latest = await latestNexusFile(apiKey, modId);
+            latest = await latestNexusFile(modId);
           } else throw err;
         }
         cache.results[modId] = {
@@ -1861,9 +2253,7 @@ async function runUpdateScan(catalog, apiKey, options = {}) {
         // the bundled snapshot (descriptions/authors/categories/images).
         if (!metaKnown[modId]) {
           try {
-            const detailRes = await fetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(modId)}.json`, {
-              headers: { apikey: apiKey, 'application-name': 'NightCityModAudit', 'application-version': '2.0.0' },
-            });
+            const detailRes = await nexusApiFetch(`https://api.nexusmods.com/v1/games/cyberpunk2077/mods/${encodeURIComponent(modId)}.json`);
             if (detailRes.ok) {
               const detail = await detailRes.json().catch(() => ({}));
               userMeta[modId] = {
@@ -1909,9 +2299,9 @@ async function installModUpdate(catalog, modId) {
     err.status = 409;
     throw err;
   }
-  const apiKey = readNexusKey();
-  if (!apiKey) {
-    const err = new Error('save your Nexus API key in the Fix & Order tab first');
+  const signedIn = nexusSignedIn();
+  if (!signedIn) {
+    const err = new Error('sign in with Nexus in the Updates tab first');
     err.status = 400;
     throw err;
   }
@@ -1922,7 +2312,7 @@ async function installModUpdate(catalog, modId) {
     throw err;
   }
   const def = { key: `mod${modId}`, label: m.name, modId: String(modId) };
-  await runFrameworkDownload(def, apiKey);
+  await runFrameworkDownload(def);
   if (fwJob.error) {
     const err = new Error(fwJob.error);
     err.status = 502;
@@ -1952,9 +2342,8 @@ async function getModImages(modId) {
   const id = String(modId);
   const cached = modImagesCache.get(id);
   if (cached && Date.now() - cached.at < 60 * 60 * 1000) return cached.data;
-  const apiKey = readNexusKey();
-  const headers = { 'application-name': 'NightCityModAudit', 'application-version': '1.9.0' };
-  if (apiKey) headers.apikey = apiKey;
+  const signedIn = nexusSignedIn();
+  const headers = await nexusAuthHeaders();
   let mainImage = '';
   const images = [];
   try {
@@ -1980,11 +2369,11 @@ async function getModImages(modId) {
     modId: id,
     mainImage: mainImage || images[0] || '',
     images: images.slice(0, 24),
-    hasKey: Boolean(apiKey),
+    signedIn,
   };
-  // Only cache positive/keyed results: a no-key empty response must not
-  // stick after the user saves a key a minute later.
-  if (apiKey || images.length) modImagesCache.set(id, { at: Date.now(), data });
+  // Only cache positive/signed-in results: a signed-out empty response must not
+  // stick after the user signs in a minute later.
+  if (signedIn || images.length) modImagesCache.set(id, { at: Date.now(), data });
   return data;
 }
 
@@ -2512,28 +2901,24 @@ const server = http.createServer((req, res) => {
         .catch((err) => sendJson(res, err.status || 400, { ok: false, error: String(err.message || err) }));
     }
 
-    if (pathname === '/api/nexus/key' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, set: Boolean(readNexusKey()) });
+    if (pathname === '/api/nexus/oauth/start' && req.method === 'POST') {
+      return startNexusOAuth()
+        .then((data) => sendJson(res, 200, { ok: true, ...data }))
+        .catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
 
-    if (pathname === '/api/nexus/key' && req.method === 'POST') {
-      return readBodyJson(req).then((body) => {
-        const key = String((body && body.key) || '').trim();
-        if (key.length < 10) return sendJson(res, 400, { ok: false, error: 'paste your full Nexus API key' });
-        const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
-        settings.nexusApiKey = key;
-        writeJsonFile(NEXUS_SETTINGS_FILE, settings);
-        return sendJson(res, 200, { ok: true, set: true });
-      }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
+    if (pathname === '/api/nexus/key') {
+      return sendJson(res, 410, { ok: false, error: 'personal Nexus API keys are no longer used — sign in with Nexus OAuth instead (Updates tab)' });
     }
 
-    if (pathname === '/api/nexus/key' && req.method === 'DELETE') {
-      const settings = readJsonFile(NEXUS_SETTINGS_FILE, {});
-      delete settings.nexusApiKey;
-      delete settings.nexusApiKeyEncrypted;
-      process.env.__NCA_NEXUS_KEY = '';
-      writeJsonFile(NEXUS_SETTINGS_FILE, settings);
-      return sendJson(res, 200, { ok: true, set: false });
+    if (pathname === '/api/nexus/oauth/status' && req.method === 'GET') {
+      return sendJson(res, 200, nexusOAuthStatus());
+    }
+
+    if (pathname === '/api/nexus/oauth' && (req.method === 'DELETE' || req.method === 'POST')) {
+      return signOutNexus()
+        .then(() => sendJson(res, 200, { ok: true, signedIn: false }))
+        .catch((err) => sendJson(res, 500, { ok: false, error: String(err.message || err) }));
     }
 
     if (pathname === '/api/app-update-check' && req.method === 'GET') {
@@ -2542,16 +2927,20 @@ const server = http.createServer((req, res) => {
       if (!/^\d+$/.test(appModId)) {
         return sendJson(res, 200, { ok: true, configured: false });
       }
-      return latestNexusFile(readNexusKey(), appModId)
+      if (!nexusSignedIn()) {
+        return sendJson(res, 200, { ok: true, configured: true, signedIn: false, currentVersion: APP_VERSION, updateAvailable: false });
+      }
+      return latestNexusFile(appModId)
         .then((latest) => sendJson(res, 200, {
           ok: true,
           configured: true,
+          signedIn: true,
           currentVersion: APP_VERSION,
           latestVersion: latest.version || '',
           updateAvailable: Boolean(latest.version) && compareVersionStr(latest.version, APP_VERSION) > 0,
           url: `https://www.nexusmods.com/cyberpunk2077/mods/${appModId}?tab=files`,
         }))
-        .catch((err) => sendJson(res, 200, { ok: true, configured: true, updateAvailable: false, error: String(err.message || err) }));
+        .catch((err) => sendJson(res, 200, { ok: true, configured: true, signedIn: nexusSignedIn(), updateAvailable: false, error: String(err.message || err) }));
     }
 
     if (pathname === '/api/nexus/plan' && req.method === 'GET') {
@@ -2561,7 +2950,7 @@ const server = http.createServer((req, res) => {
         total: plan.total,
         downloadable: plan.downloadable,
         skipped: plan.skipped,
-        keySet: Boolean(readNexusKey()),
+        signedIn: nexusSignedIn(),
         downloadDir: NEXUS_DOWNLOAD_DIR,
         collectionDir: NEXUS_COLLECTION_DIR,
         extractor: findExtractor(),
@@ -2575,21 +2964,20 @@ const server = http.createServer((req, res) => {
     if (pathname === '/api/collection/import-plan' && req.method === 'POST') {
       return readBodyJson(req).then((body) => {
         const plan = collectionImportPlan(loadCatalog(), body && body.manifest);
-        return sendJson(res, 200, { ok: true, ...plan, keySet: Boolean(readNexusKey()) });
+        return sendJson(res, 200, { ok: true, ...plan, signedIn: nexusSignedIn() });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
 
     if (pathname === '/api/collection/import-download' && req.method === 'POST') {
       if (nexusJob.running) return sendJson(res, 409, { ok: false, error: 'a download job is already running' });
-      const key = readNexusKey();
-      if (!key) return sendJson(res, 400, { ok: false, error: 'set your Nexus API key first' });
+      if (!nexusSignedIn()) return sendJson(res, 400, { ok: false, error: 'sign in with Nexus in the Updates tab first' });
       return readBodyJson(req).then((body) => {
         const catalog = loadCatalog();
         const { valid } = validateCollectionManifest(body && body.manifest);
         const installed = new Set((catalog.mods || []).map((m) => String(m.modId || '')));
         const items = valid.filter((it) => !installed.has(it.modId));
         if (!items.length) return sendJson(res, 200, { ok: true, total: 0 });
-        runNexusJob({ items }, key, true).catch(() => { /* recorded in job state */ });
+        runNexusJob({ items }, true).catch(() => { /* recorded in job state */ });
         return sendJson(res, 200, { ok: true, total: items.length, extract: true });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
@@ -2632,14 +3020,13 @@ const server = http.createServer((req, res) => {
 
     if (pathname === '/api/nexus/download' && req.method === 'POST') {
       if (nexusJob.running) return sendJson(res, 409, { ok: false, error: 'a download job is already running' });
-      const key = readNexusKey();
-      if (!key) return sendJson(res, 400, { ok: false, error: 'set your Nexus API key first' });
+      if (!nexusSignedIn()) return sendJson(res, 400, { ok: false, error: 'sign in with Nexus in the Updates tab first' });
       return readBodyJson(req).then((body) => {
         const plan = nexusDownloadPlan(loadCatalog());
         const limit = body && Number.isFinite(Number(body.limit)) ? Math.max(1, Math.floor(Number(body.limit))) : 0;
         if (limit > 0) plan.items = plan.items.slice(0, limit);
         const extract = !(body && body.extract === false);
-        runNexusJob(plan, key, extract).catch(() => { /* recorded in job state */ });
+        runNexusJob(plan, extract).catch(() => { /* recorded in job state */ });
         return sendJson(res, 200, { ok: true, total: plan.items.length, extract });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
@@ -2738,9 +3125,8 @@ const server = http.createServer((req, res) => {
       return readBodyJson(req).then((body) => {
         const def = FW_DEFS.find((d) => d.key === String((body && body.key) || ''));
         if (!def) return sendJson(res, 400, { ok: false, error: 'unknown framework key' });
-        const apiKey = readNexusKey();
-        if (!apiKey) return sendJson(res, 400, { ok: false, error: 'save your Nexus API key in the Fix & Order tab first' });
-        runFrameworkDownload(def, apiKey).catch(() => { /* recorded in fwJob */ });
+        if (!nexusSignedIn()) return sendJson(res, 400, { ok: false, error: 'sign in with Nexus in the Updates tab first' });
+        runFrameworkDownload(def).catch(() => { /* recorded in fwJob */ });
         return sendJson(res, 200, { ok: true, started: def.key });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
@@ -2828,11 +3214,10 @@ const server = http.createServer((req, res) => {
       return readBodyJson(req).then((body) => {
         const modId = String((body && body.modId) || '');
         if (!/^\d+$/.test(modId)) return sendJson(res, 400, { ok: false, error: 'invalid modId' });
-        const apiKey = readNexusKey();
-        if (!apiKey) return sendJson(res, 400, { ok: false, error: 'save your Nexus API key in the Fix & Order tab first' });
+        if (!nexusSignedIn()) return sendJson(res, 400, { ok: false, error: 'sign in with Nexus in the Updates tab first' });
         const m = (loadCatalog().mods || []).find((x) => String(x.modId) === modId);
         const def = { key: `mod${modId}`, label: m ? m.name : `Mod ${modId}`, modId };
-        runFrameworkDownload(def, apiKey).catch(() => { /* recorded in fwJob */ });
+        runFrameworkDownload(def).catch(() => { /* recorded in fwJob */ });
         return sendJson(res, 200, { ok: true, started: def.key });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
     }
@@ -2854,7 +3239,7 @@ const server = http.createServer((req, res) => {
         scannedAt,
         checked,
         job: { ...updateScanJob },
-        keySet: Boolean(readNexusKey()),
+        signedIn: nexusSignedIn(),
         outdated,
         deleteOldVersion: (() => { try { return readJsonFile(NEXUS_SETTINGS_FILE, {}).updateDeleteOldVersion !== false; } catch { return true; } })(),
       });
@@ -2862,11 +3247,10 @@ const server = http.createServer((req, res) => {
 
     if (pathname === '/api/mods/scan-updates' && req.method === 'POST') {
       if (updateScanJob.running) return sendJson(res, 409, { ok: false, error: 'an update scan is already running' });
-      const apiKey = readNexusKey();
-      if (!apiKey) return sendJson(res, 400, { ok: false, error: 'save your Nexus API key in the Fix & Order tab first' });
+      if (!nexusSignedIn()) return sendJson(res, 400, { ok: false, error: 'sign in with Nexus in the Updates tab first' });
       return readBodyJson(req).then((body) => {
         const limit = body && Number.isFinite(Number(body.limit)) ? Math.max(1, Math.floor(Number(body.limit))) : 0;
-        runUpdateScan(loadCatalog(), apiKey, { force: Boolean(body && body.force), limit })
+        runUpdateScan(loadCatalog(), { force: Boolean(body && body.force), limit })
           .catch(() => { /* recorded in job state */ });
         return sendJson(res, 200, { ok: true, started: true });
       }).catch((err) => sendJson(res, 400, { ok: false, error: String(err.message || err) }));
@@ -2886,7 +3270,7 @@ const server = http.createServer((req, res) => {
       if (!/^\d+$/.test(modId)) return sendJson(res, 400, { ok: false, error: 'invalid modId' });
       return getModImages(modId)
         .then((data) => sendJson(res, 200, { ok: true, ...data }))
-        .catch((err) => sendJson(res, 200, { ok: true, modId, mainImage: '', images: [], hasKey: Boolean(readNexusKey()), error: String(err.message || err) }));
+        .catch((err) => sendJson(res, 200, { ok: true, modId, mainImage: '', images: [], signedIn: nexusSignedIn(), error: String(err.message || err) }));
     }
 
     if (pathname === '/api/priority/order' && req.method === 'GET') {

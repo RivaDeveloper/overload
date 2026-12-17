@@ -43,8 +43,8 @@ directly from the app.
 - Cyberpunk 2077 (Steam, GOG, or Epic) — detected automatically
 - Vortex (optional) — the app reads its staging folder and deployment
   manifest if present; collections can also be downloaded from Nexus
-- A Nexus Mods account + free API key (optional; only used when you scan
-  for updates, download the collection, or fetch mod images)
+- A Nexus Mods account (optional; only used when you sign in with OAuth
+  2.0 for update scans, downloads, or mod images — no API key is needed)
 
 ## Install
 
@@ -63,8 +63,12 @@ time under **Health → Game & Vortex paths**.
 
 - Everything runs locally on `127.0.0.1`; no telemetry, no accounts in the
   app itself.
-- Your Nexus API key is stored only in the local settings file and sent
-  only to `api.nexusmods.com` when *you* trigger downloads/scans.
+- Nexus sign-in uses OAuth 2.0 Authorization Code + PKCE (public client) in
+  your browser — Overload never asks for your Nexus password or a personal
+  API key. Access and refresh tokens are stored only in the local settings
+  file (encrypted with Electron `safeStorage` / Windows DPAPI in the desktop
+  app) and sent only to Nexus when *you* trigger downloads/scans. Sign out
+  any time to revoke them.
 - The audit itself is read-only: it never edits Vortex’s database. Actions
   that change files (quarantine, cache clearing, tweak patching, staging
   updates, deploys) are explicit buttons, require the game to be closed,
@@ -276,8 +280,8 @@ Tabs are organized by job; the app version shows in the top bar
 (`v1.10.0` — if you don’t see it, you’re on an older build; run the Setup):
 
 - **Overview** — status at a glance, launch button, next actions.
-- **Updates** — 2.51 Framework Updater, Mod Updates scan/install, Nexus key
-  + collection downloader, and the three install routes.
+- **Updates** — Nexus OAuth sign-in, 2.51 Framework Updater, Mod Updates
+  scan/install, collection downloader, and the three install routes.
 - **Fix & Order** — launch readiness, ordered fix plan, duplicates,
   dependencies/sync, Log Doctor (+ plugin actions), snapshots/diff,
   quarantine, Vortex-free deploy kit.
@@ -293,7 +297,7 @@ Vortex-style update flow (Fix & Order → **Mod updates**):
 
 - **Scan for updates** (`POST /api/mods/scan-updates`, progress via
   `GET /api/mods/updates`) — dedupes active mods by Nexus ID, fetches each
-  mod's latest main file via the Nexus API with your saved key
+  mod's latest main file via the Nexus API using your Nexus OAuth sign-in
   (120 ms spacing, one 429 retry), caches results 24 h in
   `<app-data>\update-cache.json` (Rescan all forces). Installed version =
   highest copy version, or the app-applied version for updater-managed mods.
@@ -306,7 +310,7 @@ Vortex-style update flow (Fix & Order → **Mod updates**):
 modal with the Nexus preview image(s) at the top — main image plus
 thumbnails when the API provides a gallery (`GET /api/mods/:id/images`,
 1 h in-memory cache; uses `picture_url` from the Nexus API, gallery list if
-`/images.json` yields any). Without a saved key it degrades to a Nexus-page
+`/images.json` yields any). Without a Nexus sign-in it degrades to a Nexus-page
 link. Nexus web pages are Cloudflare-protected, so images come from the
 official API only — no scraping.
 
@@ -340,7 +344,7 @@ Updater** card handles this end-to-end:
   and shows log evidence (`GET /api/frameworks/status`). The scanner also
   flags this in Health/readiness/fix-plan (`outdated251`).
 - **Download update** fetches the latest main file for that mod from Nexus
-  via your saved API key (`POST /api/frameworks/download`, background job),
+  via your Nexus sign-in (`POST /api/frameworks/download`, background job),
   downloads and extracts it under `<app-data>\framework-updates\`.
 - **Update in Vortex & deploy** (`POST /api/frameworks/deploy`) — the
   one-click path: replaces the framework's Vortex staging folder contents
@@ -433,16 +437,25 @@ used by the redmod-order export and the deploy kit. **Restore Vortex order**
 rewrites that JSON on every deploy from its own database — if you deploy in
 Vortex after editing here, copy the order into Vortex or re-save here.
 
-**Nexus collection downloader (Fix & Order tab).** Paste your free Nexus API
-key (profile → API keys on nexusmods.com); it's stored only in the app-data
-`settings.json` and never sent anywhere except `api.nexusmods.com`.
+**Nexus collection downloader (Updates tab).** Sign in with your Nexus
+account via **OAuth 2.0 Authorization Code + PKCE** (public client, no client
+secret, no personal API key). `POST /api/nexus/oauth/start` opens the browser
+authorize URL and listens on the loopback redirect
+`http://127.0.0.1:41400/oauth/callback`; `GET /api/nexus/oauth/status` reports
+sign-in/pending/error state; `DELETE /api/nexus/oauth` revokes and removes
+tokens. Access tokens are verified against Nexus's JWKS, refreshed
+automatically (single-flight) via the refresh token, and stored in
+`settings.json` (encrypted with Electron `safeStorage` / DPAPI when available).
+API calls send `Authorization: Bearer …`, `Application-Name: Overload` and
+`Application-Version`.
 `GET /api/nexus/plan` shows the pinned download plan (every active mod with
 a Nexus file ID — 1,418 of 1,423 here). `POST /api/nexus/download` runs a
 background job: resolve a download link per file, download the archive to
 `<app-data>\downloads`, and (default) extract it with the game's `7za.exe`
 (or system 7z/tar) into `<app-data>\collection`. Progress/failures via
-`GET /api/nexus/job`, cancel via `POST /api/nexus/download/cancel`, key via
-`GET/POST/DELETE /api/nexus/key` (GET never returns the key). Free accounts
+`GET /api/nexus/job`, cancel via `POST /api/nexus/download/cancel`. The old
+`/api/nexus/key` endpoint now returns 410; legacy saved API keys are removed
+at startup. Free accounts
 are rate-limited and some files need manual download — failures are listed
 with Nexus links. Downloaded archives are a re-acquisition backup; mods
 with FOMOD choices still need their variant checked after extraction.

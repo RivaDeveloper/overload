@@ -13,6 +13,10 @@ const state = {
   dir: 1,
   page: 1,
   perPage: 50,
+  nexusSignedIn: false,
+  _oauthPolling: false,
+  _oauthUrl: '',
+  _nexusJobRunning: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1309,37 +1313,132 @@ async function runDiff(fromId, toId) {
 
 
 
+async function renderNexusOAuth(d) {
+  const box = $('#nx-oauth-box');
+  if (!box) return;
+  state.nexusSignedIn = Boolean(d && d.signedIn);
+  if (d && d.signedIn) {
+    const user = (d.user && d.user.username) || 'Nexus account';
+    state._oauthUrl = '';
+    box.innerHTML = `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <span class="pill green">signed in as ${esc(user)}</span>
+        ${d.user && d.user.premium ? '<span class="pill cyan">Premium</span>' : ''}
+        ${d.pending ? '<span class="pill cyan">finishing sign-in…</span>' : ''}
+        <button class="btn ghost small" data-oauth-signout>Sign out</button>
+        ${d.expiresAt ? `<span class="dim small">token refreshes automatically · current token expires ${esc(fmtDate(d.expiresAt))}</span>` : ''}
+      </div>
+      ${d.error ? `<div class="notice warn small" style="margin-top:10px">${esc(d.error)}</div>` : ''}`;
+  } else {
+    box.innerHTML = `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <span class="pill orange">not signed in</span>
+        <button class="btn small" data-oauth-signin ${d && d.pending ? 'disabled' : ''}>${d && d.pending ? 'Waiting for browser…' : 'Sign in with Nexus'}</button>
+        ${d && d.pending && state._oauthUrl ? `<a class="btn ghost small" href="${esc(state._oauthUrl)}" target="_blank" rel="noopener">Open sign-in page</a>` : ''}
+      </div>
+      ${d && d.pending ? '<p class="muted small" style="margin-top:8px">Finish signing in in the browser tab that opened. This tab updates by itself when you are done.</p>' : ''}
+      ${d && d.error ? `<div class="notice warn small" style="margin-top:10px">${esc(d.error)}</div>` : ''}`;
+  }
+  const startBtn = $('#nx-start');
+  if (startBtn && !(state._nexusJobRunning)) startBtn.disabled = !state.nexusSignedIn;
+  const importStart = $('#col-import-start');
+  if (importStart && importStart.hidden === false) importStart.disabled = !state.nexusSignedIn;
+}
+
+async function startNexusOAuthFlow() {
+  try {
+    const res = await fetch('/api/nexus/oauth/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || `could not start Nexus sign-in (${res.status})`);
+    state._oauthUrl = data.authUrl || '';
+    let opened = false;
+    if (window.nca && window.nca.openExternal) {
+      const r = await window.nca.openExternal(data.authUrl).catch(() => null);
+      opened = Boolean(r && r.ok);
+    }
+    if (!opened) {
+      const w = window.open(data.authUrl, '_blank');
+      if (w) { try { w.opener = null; } catch { /* ignore */ } }
+    }
+    toast('Finish signing in to Nexus in your browser — Overload updates automatically.');
+    const st = await fetch('/api/nexus/oauth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    if (st) renderNexusOAuth(st);
+    pollNexusOAuth();
+  } catch (err) { toast(String(err.message || err), true); }
+}
+
+async function signOutNexusFlow() {
+  if (!window.confirm('Sign out of Nexus?\n\nUpdate scans, framework downloads and collection downloads will pause until you sign in again. Local mods and settings are not touched.')) return;
+  try {
+    const res = await fetch('/api/nexus/oauth', { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || `sign out failed (${res.status})`);
+    state._oauthUrl = '';
+    toast('Signed out of Nexus.');
+    const st = await fetch('/api/nexus/oauth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    if (st) renderNexusOAuth(st);
+    loadNexusUi();
+    loadModUpdates();
+    loadFrameworkUpdater();
+  } catch (err) { toast(String(err.message || err), true); }
+}
+
+async function pollNexusOAuth() {
+  if (state._oauthPolling) return;
+  state._oauthPolling = true;
+  try {
+    for (let i = 0; i < 240; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (state.tab !== 'updates') return;
+      const res = await fetch('/api/nexus/oauth/status', { cache: 'no-store' });
+      if (!res.ok) continue;
+      const d = await res.json();
+      renderNexusOAuth(d);
+      if (d.signedIn) {
+        toast(`Signed in to Nexus${d.user && d.user.username ? ` as ${d.user.username}` : ''}.`);
+        loadNexusUi();
+        loadModUpdates();
+        loadFrameworkUpdater();
+        return;
+      }
+      if (d.error) { toast(d.error, true); return; }
+      if (!d.pending) return;
+    }
+  } catch { /* next manual refresh shows the state */ } finally { state._oauthPolling = false; }
+}
+
 async function loadNexusUi() {
   const statusEl = $('#nx-status');
-  const keyStatus = $('#nx-keystatus');
   if (!statusEl) return;
   try {
-    const [planRes, keyRes, jobRes] = await Promise.all([
+    const [planRes, authRes, jobRes] = await Promise.all([
       fetch('/api/nexus/plan', { cache: 'no-store' }),
-      fetch('/api/nexus/key', { cache: 'no-store' }),
+      fetch('/api/nexus/oauth/status', { cache: 'no-store' }),
       fetch('/api/nexus/job', { cache: 'no-store' }),
     ]);
     const plan = planRes.ok ? await planRes.json() : {};
-    const key = keyRes.ok ? await keyRes.json() : { set: false };
+    const auth = authRes.ok ? await authRes.json() : { signedIn: false };
     const job = jobRes.ok ? (await jobRes.json()).job : null;
-    if (keyStatus) keyStatus.innerHTML = key.set ? '<span class="pill green">key saved</span>' : '<span class="pill orange">no key yet</span>';
+    renderNexusOAuth(auth);
+    if (!state._oauthPolling && auth.pending) pollNexusOAuth();
     statusEl.innerHTML = plan.ok
-      ? `<p class="muted small">Plan: <strong style="color:var(--text)">${fmt(plan.downloadable)}</strong> downloadable active mods (${fmt(plan.skipped)} skipped — no pinned file). Archives go to <span class="mono">${esc(plan.downloadDir || '')}</span>, extracted mod folders to <span class="mono">${esc(plan.collectionDir || '')}</span>. Extractor: <span class="mono">${esc(plan.extractor || 'none found')}</span></p>`
+      ? `<p class="muted small">Plan: <strong style="color:var(--text)">${fmt(plan.downloadable)}</strong> downloadable active mods (${fmt(plan.skipped)} skipped — no pinned file).${plan.signedIn ? '' : ' <span class="pill orange">sign in above to start downloads</span>'} Archives go to <span class="mono">${esc(plan.downloadDir || '')}</span>, extracted mod folders to <span class="mono">${esc(plan.collectionDir || '')}</span>. Extractor: <span class="mono">${esc(plan.extractor || 'none found')}</span></p>`
       : '<p class="muted small">Could not build the download plan. Rescan first.</p>';
-    updateNexusJobUi(job);
+    updateNexusJobUi(job, Boolean(auth.signedIn));
   } catch (err) {
     statusEl.innerHTML = `<p class="muted small">Could not load the Nexus downloader: ${esc(err.message || err)}</p>`;
   }
 }
 
-function updateNexusJobUi(job) {
+function updateNexusJobUi(job, signedIn = state.nexusSignedIn) {
   const progress = $('#nx-progress');
   const result = $('#nx-result');
   const cancelBtn = $('#nx-cancel');
   const startBtn = $('#nx-start');
   if (!progress || !job) return;
+  state._nexusJobRunning = Boolean(job.running);
   if (cancelBtn) cancelBtn.hidden = !job.running;
-  if (startBtn) startBtn.disabled = Boolean(job.running);
+  if (startBtn) startBtn.disabled = Boolean(job.running) || !signedIn;
   if (job.running) {
     progress.textContent = `Downloading ${fmt(job.done + job.failed)}/${fmt(job.total)} — ${job.current || '…'}`;
   } else if (job.finishedAt) {
@@ -1349,7 +1448,7 @@ function updateNexusJobUi(job) {
       const extracted = (job.results || []).filter((r) => r.extracted).length;
       result.innerHTML = `
         ${extracted ? `<p class="muted small">${fmt(extracted)} mod(s) downloaded and extracted into the collection folder.</p>` : ''}
-        ${failures.length ? `<div class="notice danger" style="margin-top:8px"><strong>${fmt(failures.length)} failed</strong> — usually a wrong/expired key, a removed file, or free-account limits. Open each Nexus page to grab it manually:${failures.slice(0, 12).map((r) => `<div class="small" style="margin-top:4px">${esc(r.name)} (${esc(r.modId)}) — ${esc(r.error || '')} · <a href="https://www.nexusmods.com/cyberpunk2077/mods/${esc(r.modId)}" target="_blank" rel="noopener">Nexus page</a></div>`).join('')}${failures.length > 12 ? `<div class="small dim">…and ${fmt(failures.length - 12)} more (see audit export)</div>` : ''}</div>` : '<p class="muted small" style="margin-top:8px">No failures in the last job.</p>'}`;
+        ${failures.length ? `<div class="notice danger" style="margin-top:8px"><strong>${fmt(failures.length)} failed</strong> — usually an expired sign-in, a removed file, or free-account limits. Open each Nexus page to grab it manually:${failures.slice(0, 12).map((r) => `<div class="small" style="margin-top:4px">${esc(r.name)} (${esc(r.modId)}) — ${esc(r.error || '')} · <a href="https://www.nexusmods.com/cyberpunk2077/mods/${esc(r.modId)}" target="_blank" rel="noopener">Nexus page</a></div>`).join('')}${failures.length > 12 ? `<div class="small dim">…and ${fmt(failures.length - 12)} more (see audit export)</div>` : ''}</div>` : '<p class="muted small" style="margin-top:8px">No failures in the last job.</p>'}`;
     }
   } else {
     progress.textContent = '';
@@ -1369,43 +1468,17 @@ async function pollNexusJob() {
 }
 
 function bindNexusUi() {
-  const saveBtn = $('#nx-savekey');
-  if (saveBtn) saveBtn.addEventListener('click', async () => {
-    const key = ($('#nx-key').value || '').trim();
-    if (!key) { toast('Paste your Nexus API key first.', true); return; }
-    try {
-      if (window.nca && window.nca.encryptKey) {
-        const enc = await window.nca.encryptKey(key).catch(() => null);
-        if (enc && enc.ok) {
-          $('#nx-key').value = '';
-          toast('Nexus API key saved (encrypted on this PC).');
-          loadNexusUi();
-          return;
-        }
-      }
-      const res = await fetch('/api/nexus/key', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || `save failed (${res.status})`);
-      $('#nx-key').value = '';
-      toast('Nexus API key saved on this PC.');
-      loadNexusUi();
-    } catch (err) { toast(String(err.message || err), true); }
-  });
-  const clearBtn = $('#nx-clearkey');
-  if (clearBtn) clearBtn.addEventListener('click', async () => {
-    try {
-      if (window.nca && window.nca.clearKey) window.nca.clearKey();
-      await fetch('/api/nexus/key', { method: 'DELETE' });
-      toast('Nexus API key removed.');
-      loadNexusUi();
-    } catch (err) { toast(String(err.message || err), true); }
-  });
+  const tabEl = $('#tab-updates');
+  if (tabEl && !tabEl.dataset.oauthBound) {
+    tabEl.dataset.oauthBound = '1';
+    tabEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-oauth-signin]')) { startNexusOAuthFlow(); return; }
+      if (e.target.closest('[data-oauth-signout]')) { signOutNexusFlow(); }
+    });
+  }
   const startBtn = $('#nx-start');
   if (startBtn) startBtn.addEventListener('click', async () => {
-    if (!window.confirm('Download every active mod from Nexus (about 1,400 files, ~50 GiB)? This uses your Nexus API key and can take a long time on a free account.')) return;
+    if (!window.confirm('Download every active mod from Nexus (about 1,400 files, ~50 GiB)? This uses your Nexus sign-in and can take a long time on a free account.')) return;
     startBtn.disabled = true;
     try {
       const res = await fetch('/api/nexus/download', {
@@ -1418,7 +1491,7 @@ function bindNexusUi() {
       pollNexusJobLoop();
     } catch (err) {
       toast(String(err.message || err), true);
-      startBtn.disabled = false;
+      startBtn.disabled = !state.nexusSignedIn;
     }
   });
   const cancelBtn = $('#nx-cancel');
@@ -1457,8 +1530,9 @@ function bindNexusUi() {
       const plan = await res.json().catch(() => ({}));
       if (!res.ok || !plan.ok) throw new Error(plan.error || `import plan failed (${res.status})`);
       importedManifest = manifest;
-      if (importResult) importResult.innerHTML = `<p class="muted small">Import plan: <strong style="color:var(--text)">${fmt(plan.total)}</strong> mods — ${fmt(plan.present)} already installed, ${fmt(plan.downloadable)} to download${plan.invalid ? `, ${fmt(plan.invalid)} invalid entries` : ''}.${plan.keySet ? '' : ' <span class="pill orange">add your Nexus API key above to download</span>'}</p>` + (plan.downloadableList && plan.downloadableList.length ? `<p class="muted small">First missing: ${plan.downloadableList.slice(0, 12).map((m) => esc(m.name)).join(', ')}${plan.downloadableList.length > 12 ? '…' : ''}</p>` : '');
+      if (importResult) importResult.innerHTML = `<p class="muted small">Import plan: <strong style="color:var(--text)">${fmt(plan.total)}</strong> mods — ${fmt(plan.present)} already installed, ${fmt(plan.downloadable)} to download${plan.invalid ? `, ${fmt(plan.invalid)} invalid entries` : ''}.${plan.signedIn ? '' : ' <span class="pill orange">sign in to Nexus above to download</span>'}</p>` + (plan.downloadableList && plan.downloadableList.length ? `<p class="muted small">First missing: ${plan.downloadableList.slice(0, 12).map((m) => esc(m.name)).join(', ')}${plan.downloadableList.length > 12 ? '…' : ''}</p>` : '');
       if (importStart) importStart.hidden = !(plan.downloadable > 0);
+      if (importStart) importStart.disabled = !plan.signedIn;
     } catch (err) {
       if (importResult) importResult.innerHTML = `<div class="notice danger">${esc(err.message || err)}</div>`;
     }
@@ -1466,7 +1540,7 @@ function bindNexusUi() {
   });
   if (importStart) importStart.addEventListener('click', async () => {
     if (!importedManifest) return;
-    if (!window.confirm('Download the missing mods from this manifest with your Nexus API key? Archives go to the downloads folder and extract into the collection folder (same as Download all above).')) return;
+    if (!window.confirm('Download the missing mods from this manifest with your signed-in Nexus account? Archives go to the downloads folder and extract into the collection folder (same as Download all above).')) return;
     importStart.disabled = true;
     try {
       const res = await fetch('/api/collection/import-download', {
@@ -1491,7 +1565,7 @@ async function pollNexusJobLoop() {
   }
   if (!running) {
     const startBtn = $('#nx-start');
-    if (startBtn) startBtn.disabled = false;
+    if (startBtn) startBtn.disabled = !state.nexusSignedIn;
     const cancelBtn = $('#nx-cancel');
     if (cancelBtn) cancelBtn.hidden = true;
   }
@@ -1749,7 +1823,7 @@ function renderFrameworkUpdater(d) {
   };
   body.innerHTML = `
     <p class="muted small">Game executable version: <strong style="color:var(--text)">${esc(d.gameVersionExe || d.gameVersionCatalog || 'unknown')}</strong>
-    ${d.keySet ? '<span class="pill green">Nexus key saved</span>' : '<span class="pill orange">no Nexus key — add one in Fix &amp; Order to download updates here</span>'}
+    ${d.signedIn ? '<span class="pill green">signed in to Nexus</span>' : '<span class="pill orange">not signed in — use Sign in with Nexus above to download updates here</span>'}
     ${d.job && d.job.running ? `<span class="pill cyan">${esc(d.job.step || 'working…')}</span>` : ''}
     ${d.job && d.job.error ? `<span class="pill red">${esc(d.job.error)}</span>` : ''}</p>
     <div class="table-wrap" style="margin-top:12px;max-height:340px"><table>
@@ -1875,7 +1949,7 @@ async function updateModDirect(modId, modName, btn) {
     if (state.tab === 'fixpack') renderFixpack();
   } catch (err) {
     clearInterval(stepPoll);
-    if (box) box.innerHTML = `<div class="notice danger">Update failed: ${esc(err.message || err)}<br><span class="small">Common causes: Vortex or the game still running, missing/expired Nexus key, or the file needs a manual download from <a href="https://www.nexusmods.com/cyberpunk2077/mods/${esc(modId)}" target="_blank" rel="noopener">the Nexus page</a>. Nothing was changed if the download itself failed.</span></div>`;
+    if (box) box.innerHTML = `<div class="notice danger">Update failed: ${esc(err.message || err)}<br><span class="small">Common causes: Vortex or the game still running, an expired Nexus sign-in, or the file needs a manual download from <a href="https://www.nexusmods.com/cyberpunk2077/mods/${esc(modId)}" target="_blank" rel="noopener">the Nexus page</a>. Nothing was changed if the download itself failed.</span></div>`;
     toast(String(err.message || err), true);
     if (btn) { btn.disabled = false; btn.textContent = original; }
   }
@@ -2003,9 +2077,9 @@ function renderModUpdates(d) {
   if (job.running) {
     statusEl.textContent = `Scanning… ${fmt(job.done)}/${fmt(job.total)} checked (${fmt(job.errors)} errors)`;
   } else if (d.scannedAt) {
-    statusEl.innerHTML = `Last scan ${esc(fmtDate(d.scannedAt))} · ${fmt(d.checked)} mods checked · <strong style="color:${d.outdated.length ? 'var(--orange)' : 'var(--green)'}">${fmt(d.outdated.length)} outdated</strong>${d.keySet ? '' : ' · <span style="color:var(--orange)">save a Nexus key above to scan/install</span>'}`;
+    statusEl.innerHTML = `Last scan ${esc(fmtDate(d.scannedAt))} · ${fmt(d.checked)} mods checked · <strong style="color:${d.outdated.length ? 'var(--orange)' : 'var(--green)'}">${fmt(d.outdated.length)} outdated</strong>${d.signedIn ? '' : ' · <span style="color:var(--orange)">sign in to Nexus above to scan/install</span>'}`;
   } else {
-    statusEl.textContent = d.keySet ? 'Not scanned yet — press Scan for updates.' : 'Save your Nexus key above first, then scan.';
+    statusEl.textContent = d.signedIn ? 'Not scanned yet — press Scan for updates.' : 'Sign in to Nexus above first, then scan.';
   }
   if (!d.outdated.length) {
     listEl.innerHTML = d.scannedAt && !job.running
@@ -2216,7 +2290,7 @@ async function loadModImages(m) {
     const d = await res.json();
     const images = d.images || [];
     if (!images.length) {
-      box.innerHTML = `<p class="dim small">No preview image available${d.hasKey ? '' : ' (save a Nexus key for images)'} — see the <a href="${esc(m.homepage || '')}" target="_blank" rel="noopener">Nexus page gallery</a>.</p>`;
+      box.innerHTML = `<p class="dim small">No preview image available${d.signedIn ? '' : ' (sign in to Nexus above for images)'} — see the <a href="${esc(m.homepage || '')}" target="_blank" rel="noopener">Nexus page gallery</a>.</p>`;
       return;
     }
     box.innerHTML = `
@@ -2236,12 +2310,22 @@ async function loadModImages(m) {
 
 function renderUpdates() {
   $('#tab-updates').innerHTML = `
-    <div class="section-head" style="margin-top:0"><h2>Framework updater (game 2.51)</h2><div class="hint">update the six core frameworks to 2.51 builds</div></div>
+    <div class="section-head" style="margin-top:0"><h2>Nexus account</h2><div class="hint">OAuth 2.0 sign-in — no API keys, same as Vortex</div></div>
+    <div class="card" style="margin-bottom:18px">
+      <div id="nx-oauth-box"><p class="muted small">Checking Nexus sign-in…</p></div>
+      <p class="muted small" style="margin-top:10px">
+        Sign in with your Nexus Mods account in your browser. Overload never asks for your password or a personal API key;
+        access tokens stay on this PC (encrypted with your Windows account when available) and are sent only to Nexus
+        when you start a download, scan, or refresh mod pictures. Sign out any time.
+      </p>
+    </div>
+
+    <div class="section-head"><h2>Framework updater (game 2.51)</h2><div class="hint">update the six core frameworks to 2.51 builds</div></div>
     <div class="card" style="margin-bottom:18px">
       <div id="fu-evidence"></div>
       <div id="fu-body"><p class="muted small">Checking framework versions…</p></div>
       <p class="muted small" style="margin-top:10px">
-        <strong style="color:var(--text)">Recommended:</strong> download here (uses your saved Nexus key), then either install the downloaded zip in Vortex
+        <strong style="color:var(--text)">Recommended:</strong> download here (uses your Nexus sign-in), then either install the downloaded zip in Vortex
         (Mod page → Install from file, disable the old copy, Deploy) <em>or</em> press <strong style="color:var(--text)">Update in Vortex &amp; deploy</strong> below —
         that replaces the framework's Vortex staging folder with the downloaded version (old staging backed up first), then deploys it into the game
         exactly like Vortex would, so future Vortex deploys keep the new version. Close Vortex and the game first; Undo restores both staging and game.
@@ -2305,29 +2389,23 @@ function renderUpdates() {
         <h3 style="font-size:13px;letter-spacing:.08em;text-transform:uppercase">C · Fresh PC, no files</h3>
         <p class="muted small" style="margin-top:8px">
           Like a Vortex Collection: the Nexus downloader below re-downloads each active mod's exact pinned
-          version from Nexus (needs your Nexus API key; Premium is fastest). Archives land in
+          version from Nexus (needs your Nexus sign-in; Premium is fastest). Archives land in
           <span class="mono">downloads</span> and extract into <span class="mono">collection</span>.
           Files with manual choices (FOMOD variants) may need a quick check afterwards.
         </p>
       </div>
     </div>
 
-    <div class="section-head"><h2>Download the collection from Nexus</h2><div class="hint">uses your own Nexus API key · stored only on this PC</div></div>
+    <div class="section-head"><h2>Download the collection from Nexus</h2><div class="hint">uses your Nexus sign-in · no API key · tokens stay on this PC</div></div>
     <div class="card">
       <p class="muted small" style="max-width:1000px">
-        Get a free key at <span class="mono">nexusmods.com</span> → your profile → <strong style="color:var(--text)">API keys</strong>.
+        Sign in with your Nexus account above (OAuth 2.0, the same way Vortex does — nothing to create or paste).
         The app downloads every <em>active</em> mod at the exact version in your collection (pinned by Nexus file ID),
         one by one. Free accounts are slower and rate-limited; Premium is recommended. Failures are listed with Nexus links so nothing silently goes missing.
       </p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-        <input id="nx-key" type="password" placeholder="Paste Nexus API key" style="max-width:340px" autocomplete="off">
-        <button class="btn small" id="nx-savekey">Save key</button>
-        <button class="btn ghost small" id="nx-clearkey">Remove key</button>
-        <span id="nx-keystatus"></span>
-      </div>
       <div id="nx-status" style="margin-top:12px"><p class="muted small">Loading download plan…</p></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-        <button class="btn small" id="nx-start">Download all active mods</button>
+        <button class="btn small" id="nx-start" disabled>Download all active mods</button>
         <button class="btn ghost small" id="nx-cancel" hidden>Cancel</button>
         <span class="muted small" id="nx-progress"></span>
       </div>
@@ -2337,7 +2415,7 @@ function renderUpdates() {
         <p class="muted small" style="max-width:1000px">
           Export a manifest of your active mods at their exact pinned Nexus versions, and send it to anyone.
           They import it here, see what's already installed vs missing, and download the missing ones with
-          <em>their own</em> Nexus key — no Vortex needed on either side.
+          <em>their own</em> Nexus sign-in — no Vortex needed on either side.
         </p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
           <button class="btn small" id="col-export">Export collection manifest (.json)</button>

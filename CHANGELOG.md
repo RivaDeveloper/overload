@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.12.0 — Nexus OAuth 2.0 sign-in (no API keys)
+
+- Nexus sign-in now uses OAuth 2.0 Authorization Code + PKCE (public
+  client, same flow as Vortex) in your default browser. No personal API
+  key to create or paste; the Updates tab has Sign in / Sign out.
+- Access tokens are verified against Nexus's signing keys, refreshed
+  automatically, and stored only on your PC (encrypted with Windows
+  DPAPI in the desktop app). Old saved API keys are removed at startup.
+- Removed the API-key input/endpoints and updated every screen, the
+  website and Nexus listing copy to match Nexus's API Acceptable Use
+  Policy.
+
 ## 2.11.0 — Share collections, diagnostics & disk usage
 
 - Collection sharing: export your active mods as a pinned-version

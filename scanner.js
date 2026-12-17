@@ -1673,7 +1673,7 @@ function scan() {
   if (outdatedFw.length) {
     addStep('framework-update', 'high', `Update ${outdatedFw.length} framework(s) for game ${GAME_VERSION}`,
       outdatedFw.map((f) => `${f.label} ${f.version} -> needs >= ${f.required251}`).join('; ') +
-      '. Use the Framework Updater card on the Health tab (downloads via your Nexus key), or update them in Vortex, then clear caches and redeploy.',
+      '. Use the Framework Updater in the Updates tab (downloads via your Nexus sign-in), or update them in Vortex, then clear caches and redeploy.',
       outdatedFw.map((f) => f.folder).filter(Boolean), 'updater');
   }
   for (const m of mods.filter((x) => x.tier === 'obsolete' && x.active)) {

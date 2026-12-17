@@ -16,7 +16,7 @@
   <li><strong>Load order</strong> — drag-and-drop REDmod editor saved straight into the game file, plus a global priority editor for all mods.</li>
   <li><strong>Conflicts</strong> — direct file collisions with current winners, classified unmanaged files.</li>
   <li><strong>Vortex-free deploy kit</strong> — export a manifest + one-command installer that recreates your exact deployment on any PC, no Vortex required.</li>
-  <li><strong>Collection downloader</strong> — re-download your whole collection from Nexus using your own API key (pinned versions).</li>
+  <li><strong>Collection downloader</strong> — re-download your whole collection from Nexus with OAuth 2.0 sign-in (no API key), pinned versions.</li>
   <li><strong>Launcher</strong> — start/stop the game from the app (direct exe or Steam), with pre-launch warnings.</li>
 </ul>
 
@@ -30,14 +30,14 @@
 <ul>
   <li>Windows 10/11 (the game itself is required to launch)</li>
   <li>Vortex is <strong>optional</strong> — if present, its staging folder is detected automatically; otherwise point the app at any staging/collection folder</li>
-  <li>A Nexus Mods account + free API key is optional — only needed for update scans, downloads and mod images</li>
+  <li>A Nexus Mods account is optional — OAuth 2.0 sign-in (no API key) is only needed for update scans, downloads and mod images</li>
 </ul>
 
 <h2>Install</h2>
 <p>Run the setup executable. On first launch, the setup wizard auto-detects your game install (Steam/Epic/GOG) and Vortex staging folder — or set them manually under Health → Game &amp; Vortex paths. The installer is unsigned, so SmartScreen may warn; choose <em>More info → Run anyway</em>.</p>
 
 <h2>Privacy &amp; safety</h2>
-<p>Everything runs locally. No telemetry. Your Nexus API key is stored only on your PC (encrypted with your Windows account when using the desktop app) and sent only to Nexus when you trigger downloads. The audit is read-only; anything that changes files is an explicit button with backups and undo.</p>
+<p>Everything runs locally. No telemetry. Nexus sign-in uses OAuth 2.0 Authorization Code + PKCE in your browser — no password or personal API key is requested. Tokens are stored only on your PC (encrypted with your Windows account in the desktop app) and sent only to Nexus when you trigger downloads. The audit is read-only; anything that changes files is an explicit button with backups and undo.</p>
 
 <h2>FAQ</h2>
 <p><strong>Do I still need Vortex?</strong> No. With a Vortex collection it reads your staging/deployment; without one it can download your collection from Nexus and deploy it itself.<br/>
